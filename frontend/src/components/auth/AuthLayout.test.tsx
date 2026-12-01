@@ -1,22 +1,55 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
+import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MODE_KEY, ModeProvider } from "../../contexts/ModeContext";
+import { LANDING_HEADLINE, mainNav, mockSession, renderPublicPage } from "../../test/publicPages";
+import { MODE_KEY } from "../../contexts/ModeContext";
 import { mockDevice } from "../../test/device";
-import { AuthLayout } from "./AuthLayout";
 
-beforeEach(() => localStorage.clear());
-afterEach(() => vi.unstubAllGlobals());
+// jsdom has no WebGL; the real scene is covered by its own tests and by e2e.
+vi.mock("../landing/scene/CampsiteScene", () => ({ default: () => <div data-testid="campsite-scene" /> }));
 
-describe("AuthLayout", () => {
-  it("follows the device and has the site-wide Day/Night switch", async () => {
+const AUTH_PAGES: [string, RegExp][] = [
+  ["/login", /Welcome back/],
+  ["/register", /Create an account/],
+  ["/forgot-password", /Forgot password/],
+  ["/reset-password?token=abc", /Set a new password/],
+];
+
+describe("auth pages, signed out", () => {
+  it.each(AUTH_PAGES)("%s has the public top bar, and its logo goes to the landing page", async (path, title) => {
+    mockSession(false);
+    renderPublicPage(path);
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
+    expect(mainNav().getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+    expect(mainNav().queryByRole("link", { name: "Dashboard" })).toBeNull();
+
+    await userEvent.click(mainNav().getByRole("link", { name: "CampBuddy" }));
+    expect(await screen.findByRole("heading", { level: 1, name: LANDING_HEADLINE })).toBeInTheDocument();
+  });
+});
+
+describe("auth pages, signed in", () => {
+  it.each(AUTH_PAGES)("%s sends the visitor to the dashboard, never showing Log in", async (path) => {
+    mockSession(true);
+    renderPublicPage(path);
+    expect(await screen.findByText("dashboard")).toBeInTheDocument();
+    expect(screen.queryByText("Log in")).toBeNull();
+  });
+});
+
+describe("auth pages, day and night", () => {
+  beforeEach(() => localStorage.clear());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(AUTH_PAGES)("%s follows the device, and its top bar switches the site-wide mode", async (path, title) => {
     mockDevice(true);
-    render(<ModeProvider><AuthLayout><p>form</p></AuthLayout></ModeProvider>);
-    expect(screen.getByText("form")).toBeInTheDocument();
+    mockSession(false);
+    renderPublicPage(path);
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeInTheDocument();
     expect(document.documentElement.dataset.mode).toBe("night");
 
-    const toggle = screen.getByRole("group", { name: "Day or night" });
-    await userEvent.click(within(toggle).getByRole("button", { name: "Day" }));
+    const toggle = within(mainNav().getByRole("group", { name: "Day or night" }));
+    await userEvent.click(toggle.getByRole("button", { name: "Day" }));
     expect(document.documentElement.dataset.mode).toBe("day");
     expect(localStorage.getItem(MODE_KEY)).toBe("day");
   });

@@ -42,7 +42,10 @@ export function DesignPage() {
         </Section>
 
         <Section title="Top bar on public pages">
-          <Help>The logo and the name always go home: the landing page when you're logged out, your dashboard when you're logged in.</Help>
+          <Help>
+            The logo and the name always go home: the landing page when you're logged out, your dashboard when you're logged
+            in. Logged in, Dashboard takes the place of How it works and Log in.
+          </Help>
           <div className="space-y-2">
             <TopBarSample state="logged out" />
             <TopBarSample state="logged in" />
@@ -286,15 +289,17 @@ function TopBarSample({ state }: { state: "logged out" | "logged in" }) {
         CampBuddy
       </Link>
       <div className="ml-auto flex items-center gap-4 text-sm">
-        <a href="/#how-it-works" className="hidden text-soft hover:text-ink sm:inline">
-          How it works
-        </a>
         {state === "logged in" ? (
           <Link to="/" className={buttonClasses({ variant: "chip", size: "sm" })}>
             Dashboard
           </Link>
         ) : (
-          <Link to="/login">Log in</Link>
+          <>
+            <a href="/#how-it-works" className="hidden text-soft hover:text-ink sm:inline">
+              How it works
+            </a>
+            <Link to="/login">Log in</Link>
+          </>
         )}
         <DayNightSwitch label={`Day or night, ${state} sample`} />
       </div>
