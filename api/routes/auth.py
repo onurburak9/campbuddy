@@ -9,6 +9,8 @@ from core.services.users import get_user_by_email, register_user, scans_used, cr
 from core.services.exceptions import NotFound, InvalidState
 from core.notifier import send_password_reset_email
 
+from core.pii import mask_email
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -26,7 +28,7 @@ def login(body: LoginRequest, response: Response, db: Session = Depends(get_db_d
         hashed = _DUMMY_HASH
     valid_password = verify_password(body.password, hashed)
     if user is None or not user.hashed_password or not valid_password:
-        logger.warning("Failed login attempt for email=%s", body.email)
+        logger.warning("Failed login attempt for email=%s", mask_email(body.email))
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid credentials")
     settings = get_settings()
     issue_session_cookie(response, user.id, settings)

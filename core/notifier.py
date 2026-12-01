@@ -7,6 +7,8 @@ from typing import Optional
 
 import requests
 
+from core.pii import mask_email
+
 logger = logging.getLogger(__name__)
 
 
@@ -57,7 +59,7 @@ def send_email(to: str, payload: NotificationPayload, settings) -> None:
         server.starttls()
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.smtp_from, to, msg.as_string())
-    logger.info("Email sent to %s", to)
+    logger.info("Email sent to %s", mask_email(to))
 
 
 def send_password_reset_email(to: str, reset_url: str, settings) -> None:
@@ -75,7 +77,7 @@ def send_password_reset_email(to: str, reset_url: str, settings) -> None:
         server.starttls()
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.smtp_from, to, msg.as_string())
-    logger.info("Password reset email sent to %s", to)
+    logger.info("Password reset email sent to %s", mask_email(to))
 
 
 def send_feedback_email(to: str, page_path: str, user_email: str, message: str, settings) -> None:
@@ -95,7 +97,7 @@ def send_feedback_email(to: str, page_path: str, user_email: str, message: str, 
         server.starttls()
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.smtp_from, to, msg.as_string())
-    logger.info("Feedback email sent to %s", to)
+    logger.info("Feedback email sent to %s", mask_email(to))
 
 
 def send_scan_stopped_email(to: str, scan_name: Optional[str], settings) -> None:
@@ -113,7 +115,7 @@ def send_scan_stopped_email(to: str, scan_name: Optional[str], settings) -> None
         server.starttls()
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.smtp_from, to, msg.as_string())
-    logger.info("Scan-stopped email sent to %s", to)
+    logger.info("Scan-stopped email sent to %s", mask_email(to))
 
 
 def notify_scan_stopped(scan, settings) -> None:
@@ -204,7 +206,7 @@ def send_email_digest(to: str, payloads: list[NotificationPayload], settings) ->
         server.starttls()
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.smtp_from, to, msg.as_string())
-    logger.info("Digest email sent to %s (%d sites)", to, len(payloads))
+    logger.info("Digest email sent to %s (%d sites)", mask_email(to), len(payloads))
 
 
 def _telegram_digest_body(payloads: list[NotificationPayload]) -> str:
@@ -316,7 +318,7 @@ def send_email_available(to: str, payloads: list[NotificationPayload], settings,
         server.starttls()
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.smtp_from, to, msg.as_string())
-    logger.info("Available email sent to %s (%d sites)", to, len(payloads))
+    logger.info("Available email sent to %s (%d sites)", mask_email(to), len(payloads))
 
 
 def send_telegram_available(chat_id: str, payloads: list[NotificationPayload], settings, auto_book: bool) -> None:

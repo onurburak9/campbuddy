@@ -6,6 +6,7 @@ from typing import List
 from fastapi import FastAPI
 from pydantic import BaseModel
 
+from playwright_service import debug_artifacts
 from playwright_service.browser import add_to_cart, add_to_cart_batch, shutdown_browser
 from playwright_service.login_outcome import LOG_FORMAT
 
@@ -15,8 +16,14 @@ from playwright_service.login_outcome import LOG_FORMAT
 logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
 
 
+logger = logging.getLogger(__name__)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Say up front whether failure screenshots can be written at all — an
+    # unwritable debug dir would otherwise make every artifact vanish quietly.
+    logger.info(debug_artifacts.describe())
     yield
     # The shared headed Chromium keeps the container alive otherwise — Docker
     # reports "did not receive an exit event" and the container becomes

@@ -29,6 +29,9 @@ REASON_LOGIN_FAILED = "login_failed"
 REASON_SIDECAR_UNAVAILABLE = "sidecar_unavailable"
 REASON_NO_CREDENTIALS = "no_credentials"
 REASON_SIDECAR_ERROR = "sidecar_error"
+# The app's HTTP call to the sidecar expired before the sidecar answered; the
+# sidecar's own recgov_login line still says what happened at sign-in.
+REASON_SIDECAR_TIMEOUT = "sidecar_timeout"
 REASON_OVER_CAP = "over_cap"
 REASON_UNKNOWN = "unknown"
 
@@ -105,6 +108,10 @@ def classify_cart_error(error: str | None, login_detail: str | None = None) -> s
     if not error:
         return REASON_UNKNOWN
     text = error.lower()
+    if text.strip() == "timed out" or text.startswith("timed out"):
+        # httpx's read timeout. Playwright's own timeouts read "Timeout
+        # 45000ms exceeded" and are classified by what was being waited for.
+        return REASON_SIDECAR_TIMEOUT
     if "disabled" in text:
         return REASON_BUTTON_DISABLED
     if "order-details redirect" in text:

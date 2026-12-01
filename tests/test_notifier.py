@@ -614,3 +614,13 @@ def test_notify_scan_stopped_swallows_send_error(mocker):
     mocker.patch("core.notifier.send_scan_stopped_email", side_effect=RuntimeError("smtp down"))
     # must not raise
     notify_scan_stopped(_scan(email=True), MagicMock())
+
+
+# Container logs ship to Grafana Cloud; recipients' addresses must not.
+
+def test_sent_email_logs_mask_the_recipient(mocker, caplog):
+    mocker.patch("core.notifier.smtplib.SMTP")
+    caplog.set_level("INFO", logger="core.notifier")
+    send_password_reset_email("camper@example.com", "https://x/reset?token=t", make_settings())
+    assert "camper@example.com" not in caplog.text
+    assert "c***@example.com" in caplog.text

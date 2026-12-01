@@ -6,12 +6,23 @@ add-to-cart without turning a single test red. A fake page records which
 selectors the code actually drives, so a stale selector fails here.
 """
 import json
+import re
 import logging
 
 import pytest
 
 import playwright_service.browser as browser
+from playwright_service import debug_artifacts
 from playwright_service.login_outcome import LoginFailed
+
+
+@pytest.fixture(autouse=True)
+def debug_dir(tmp_path, monkeypatch):
+    """Never let a test write to a real /app/debug."""
+    path = tmp_path / "debug"
+    monkeypatch.setenv(debug_artifacts.DEBUG_DIR_ENV, str(path))
+    monkeypatch.delenv(debug_artifacts.DEBUG_MODES_ENV, raising=False)
+    return path
 
 
 @pytest.fixture(autouse=True)
@@ -33,6 +44,9 @@ class FakeLocator:
 
     def is_disabled(self):
         return self._disabled
+
+    def count(self):
+        return 0 if self.selector in self.page.missing else 1
 
     def hover(self):
         self.page.hovered.append(self.selector)
@@ -59,6 +73,12 @@ class FakePage:
         self.title_text = title
         self.body_text = body_text
         self.listeners = {}
+        self.facts = {"inner_width": 1440, "path": "/", "title": "Recreation.gov",
+                      "modal_open": True, "header": [["BUTTON", "User: T. C.", "T. C."]],
+                      "headings": ["Verify your identity"]}
+        self.screenshots = []
+        self.screenshot_error = None
+        self.video = None
         self.missing = set(missing_selectors)
         self.disabled = set(disabled_selectors)
         self.click_effects = click_effects or {}
@@ -112,9 +132,18 @@ class FakePage:
 
     def evaluate(self, script, *args):
         self.evaluated.append(script)
+        if script == browser.PAGE_FACTS_JS:
+            return self.facts
         if "innerText" in script:
             return self.body_text
         return None
+
+    def screenshot(self, path=None, **kwargs):
+        if self.screenshot_error:
+            raise self.screenshot_error
+        self.screenshots.append((path, kwargs))
+        with open(path, "wb") as f:
+            f.write(b"png")
 
     def title(self):
         return self.title_text
@@ -127,22 +156,23 @@ class FakePage:
         if not self.listeners[event]:
             del self.listeners[event]
 
-    def emit_response(self, url, status, body="", method="POST"):
+    def emit_response(self, url, status, body="", method="POST", resource_type="fetch"):
         for handler in list(self.listeners.get("response", [])):
-            handler(FakeResponse(url, status, body, method))
+            handler(FakeResponse(url, status, body, method, resource_type))
 
 
 class FakeRequest:
-    def __init__(self, method):
+    def __init__(self, method, resource_type="fetch"):
         self.method = method
+        self.resource_type = resource_type
 
 
 class FakeResponse:
-    def __init__(self, url, status, body, method):
+    def __init__(self, url, status, body, method, resource_type="fetch"):
         self.url = url
         self.status = status
         self._body = body
-        self.request = FakeRequest(method)
+        self.request = FakeRequest(method, resource_type)
 
     def text(self):
         return self._body
@@ -350,8 +380,9 @@ def test_a_versioned_auth_path_still_matches():
     assert exc.value.detail == "challenge_required"
 
 
-def test_nothing_is_read_from_a_successful_auth_reply(caplog):
-    """A 2xx is the JWT plus the account object (#77)."""
+def test_no_values_are_read_from_a_successful_auth_reply(caplog):
+    """A 2xx is the JWT plus the account object (#77). Only its key names and
+    top-level auth-flow flags are taken (see reply_shape); never a value."""
     caplog.set_level(logging.INFO, logger="playwright_service.browser")
     page = failing_login_page(lambda p: p.emit_response(
         AUTH_URL, 200, json.dumps({"message": "Welcome back, Jane Doe"})))
@@ -673,3 +704,262 @@ def test_an_unexpected_error_still_emits_an_event_and_propagates(caplog, mocker)
     assert "login_detail=unknown" in line
     assert "error_type=RuntimeError" in line
     assert page.listeners == {}
+
+
+# --------------------------------------------------------------------------
+# Evidence of what the page showed — scan 24 got a 200 and still never saw
+# the account button, and nothing recorded why.
+# --------------------------------------------------------------------------
+
+ACCEPTED = json.dumps({"access_token": "eyJ.x.y", "prompt_mfa": True,
+                       "account": {"email": "u@e.com", "pass_holder": True}})
+
+
+def accepted_but_no_marker(**kwargs):
+    return failing_login_page(lambda p: p.emit_response(AUTH_URL, 200, ACCEPTED), **kwargs)
+
+
+def test_the_marker_wait_also_stops_at_the_clock_deadline(mocker):
+    """Polls can each take longer than LOGIN_POLL_MS on the droplet; scan 24's
+    sign-in ran to 90s."""
+    clock = iter(range(0, 10_000, 10))  # every monotonic() call advances 10s
+    mocker.patch.object(browser.time, "monotonic", side_effect=lambda: next(clock))
+    page = failing_login_page()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    assert marker_waits(page) < browser.LOGIN_TIMEOUT_MS // browser.LOGIN_POLL_MS
+
+
+def test_a_failure_saves_a_full_page_screenshot(debug_dir):
+    page = accepted_but_no_marker()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    ((path, kwargs),) = page.screenshots
+    assert path.startswith(str(debug_dir)) and path.endswith("-login.png")
+    assert kwargs["full_page"] is True
+    assert kwargs["timeout"] == debug_artifacts.SCREENSHOT_TIMEOUT_MS
+
+
+def test_the_failure_facts_file_records_what_the_page_showed(debug_dir):
+    def network(p):
+        p.emit_response(AUTH_URL, 200, ACCEPTED)
+        p.emit_response("https://www.recreation.gov/api/accounts/verify?token=abc", 200, "{}")
+    page = failing_login_page(network)
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    (facts_file,) = debug_dir.glob("*-login.json")
+    facts = json.loads(facts_file.read_text())
+    assert facts["login_detail"] == "no_logged_in_marker"
+    assert facts["page"]["headings"] == ["Verify your identity"]
+    assert ["POST", "/api/accounts/verify", 200] in facts["requests_after_submit"]
+    assert "token=abc" not in facts_file.read_text()
+    assert facts["auth_shape"]["nested"]["account"] == ["email", "pass_holder"]
+
+
+def test_the_facts_file_never_holds_the_password_or_token(debug_dir):
+    page = accepted_but_no_marker()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    text = next(debug_dir.glob("*-login.json")).read_text()
+    assert "s3cret" not in text
+    assert "eyJ.x.y" not in text
+
+
+def test_the_event_points_at_the_saved_files(debug_dir, caplog):
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = accepted_but_no_marker()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    (line,) = login_events(caplog)
+    artifact = re.search(r"artifact=(\S+)", line).group(1)
+    assert (debug_dir / f"{artifact}-login.png").exists()
+    assert (debug_dir / f"{artifact}-login.json").exists()
+
+
+def test_the_event_carries_grafana_safe_page_facts(caplog):
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = accepted_but_no_marker()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    (line,) = login_events(caplog)
+    assert "inner_width=1440" in line
+    assert "url_path=/" in line
+    assert "modal_open=true" in line
+    assert "auth_flags=prompt_mfa" in line
+    assert "auth_keys=access_token,account,prompt_mfa" in line
+    assert "auth_replies=1" in line
+    assert re.search(r"form_ms=\d+", line) and re.search(r"submit_ms=\d+", line)
+
+
+def test_header_labels_never_reach_the_event(caplog):
+    """The account button's label carries the holder's name."""
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = accepted_but_no_marker()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    assert all("T. C." not in r.getMessage() for r in caplog.records)
+    assert all("Verify your identity" not in r.getMessage() for r in caplog.records)
+    assert all("pass_holder" not in r.getMessage() for r in caplog.records)
+
+
+def test_a_failing_screenshot_does_not_change_the_outcome(debug_dir):
+    page = accepted_but_no_marker()
+    page.screenshot_error = RuntimeError("Timeout 10000ms exceeded")
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "no_logged_in_marker"
+    assert list(debug_dir.glob("*-login.json"))  # the facts file still lands
+
+
+def test_no_artifact_is_claimed_when_nothing_could_be_written(monkeypatch, tmp_path, caplog):
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    monkeypatch.setenv(debug_artifacts.DEBUG_DIR_ENV, str(blocker / "sub"))
+    page = accepted_but_no_marker()
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "no_logged_in_marker"
+    (line,) = login_events(caplog)
+    assert "artifact=" not in line
+
+
+def test_a_successful_sign_in_takes_no_screenshot():
+    page = FakePage(click_effects={SUBMIT: lambda p: p.emit_response(AUTH_URL, 200, "{}")})
+    browser._login(page, "u@e.com", "s3cret")
+    assert page.screenshots == []
+
+
+# --------------------------------------------------------------------------
+# Opt-in video and trace
+# --------------------------------------------------------------------------
+
+class FakeTracing:
+    def __init__(self):
+        self.started = None
+        self.stopped_path = None
+
+    def start(self, **kwargs):
+        self.started = kwargs
+
+    def stop(self, path=None):
+        self.stopped_path = path
+        with open(path, "wb") as f:
+            f.write(b"zip")
+
+
+class FakeVideo:
+    def __init__(self, path):
+        self._path = path
+
+    def path(self):
+        return self._path
+
+
+def run_session(mocker, work):
+    fake = FakeBrowser()
+    mocker.patch.object(browser, "_launch_browser", return_value=fake)
+    mocker.patch.object(browser, "_start_playwright", return_value=FakePlaywrightHandle())
+    browser._with_page(work)
+    return fake.context
+
+
+def test_video_is_off_unless_opted_in(mocker):
+    context = run_session(mocker, lambda page: None)
+    assert "record_video_dir" not in context.kwargs
+
+
+def test_opting_in_records_and_names_a_video(mocker, monkeypatch, debug_dir, caplog):
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    monkeypatch.setenv(debug_artifacts.DEBUG_MODES_ENV, "video")
+
+    def work(page):
+        raw = debug_dir / "video-tmp" / "a1b2c3.webm"
+        raw.parent.mkdir(parents=True, exist_ok=True)
+        raw.write_bytes(b"webm")
+        page.video = FakeVideo(str(raw))
+
+    context = run_session(mocker, work)
+    assert context.kwargs["record_video_dir"] == str(debug_dir / "video-tmp")
+    (video,) = debug_dir.glob("*.webm")
+    assert "event=debug_artifact" in caplog.text and f"file={video.name}" in caplog.text
+
+
+def test_the_trace_starts_only_after_the_auth_reply(mocker, monkeypatch, debug_dir):
+    """The password travels in the auth request; a trace started earlier
+    would capture it."""
+    monkeypatch.setenv(debug_artifacts.DEBUG_MODES_ENV, "trace")
+    seen = {}
+
+    def work(page):
+        page.context = type("Ctx", (), {"tracing": FakeTracing()})()
+        page.missing.add(browser.LOGGED_IN_SELECTOR)
+
+        def on_submit(p):
+            seen["trace_at_submit"] = p.context.tracing.started
+            p.emit_response(AUTH_URL, 200, "{}")
+        page.click_effects[SUBMIT] = on_submit
+        seen["page"] = page
+        with pytest.raises(LoginFailed):
+            browser._login(page, "u@e.com", "s3cret")
+
+    context = run_session(mocker, work)
+    assert seen["trace_at_submit"] is None
+    assert seen["page"].context.tracing.started == {"screenshots": True, "snapshots": True}
+
+
+def test_the_trace_is_saved_before_the_context_closes(mocker, monkeypatch, debug_dir):
+    monkeypatch.setenv(debug_artifacts.DEBUG_MODES_ENV, "trace")
+    tracing = FakeTracing()
+
+    def work(page):
+        browser._session_state["active"]["trace_started"] = True
+
+    fake = FakeBrowser()
+    mocker.patch.object(browser, "_launch_browser", return_value=fake)
+    mocker.patch.object(browser, "_start_playwright", return_value=FakePlaywrightHandle())
+    original = fake.new_context
+
+    def new_context(**kwargs):
+        ctx = original(**kwargs)
+        ctx.tracing = tracing
+        return ctx
+    fake.new_context = new_context
+    browser._with_page(work)
+    assert tracing.stopped_path.endswith("-trace.zip")
+    assert list(debug_dir.glob("*-trace.zip"))
+
+
+def test_a_broken_video_never_breaks_the_session(mocker, monkeypatch):
+    monkeypatch.setenv(debug_artifacts.DEBUG_MODES_ENV, "video")
+
+    def work(page):
+        page.video = FakeVideo("/nonexistent/x.webm")
+        return "done"
+
+    fake = FakeBrowser()
+    mocker.patch.object(browser, "_launch_browser", return_value=fake)
+    mocker.patch.object(browser, "_start_playwright", return_value=FakePlaywrightHandle())
+    assert browser._with_page(work) == "done"
+
+
+def test_the_session_is_cleared_after_each_context(mocker):
+    run_session(mocker, lambda page: None)
+    assert browser._session_state["active"] is None
+
+
+def test_a_redirect_to_a_verification_page_is_recorded(debug_dir):
+    """url_path only shows where the page ended up; the facts file keeps the
+    navigations in between, e.g. a GET to a verification page."""
+    def network(p):
+        p.emit_response(AUTH_URL, 200, ACCEPTED)
+        p.emit_response("https://www.recreation.gov/account/verify-device?c=1", 200, "",
+                        method="GET", resource_type="document")
+        p.emit_response("https://www.recreation.gov/static/app.js", 200, "", method="GET",
+                        resource_type="script")
+    page = failing_login_page(network)
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    requests = json.loads(next(debug_dir.glob("*-login.json")).read_text())["requests_after_submit"]
+    assert ["GET", "/account/verify-device", 200] in requests
+    assert not any(path.endswith("app.js") for _, path, _ in requests)
