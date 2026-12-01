@@ -14,6 +14,19 @@ export interface CampgroundResult {
   recreation_area_id: number;
 }
 
+export interface CoverageCampground {
+  id: number;
+  name: string;
+}
+
+export interface AreaCoverage {
+  rec_area_id: number;
+  /** Campgrounds a scan of this area polls: camply's own filter (enabled, reservable). */
+  covered: CoverageCampground[];
+  /** Campgrounds in the area that are never polled (first-come-first-served, or disabled). */
+  not_monitored: (CoverageCampground & { reason: "not_reservable" | "disabled" })[];
+}
+
 export interface CampsiteResult {
   id: number;
   name: string;
@@ -36,6 +49,8 @@ export const search = {
     fetchApi<RecreationAreaResult[]>(`/search/recreation-areas?${toParams({ q })}`),
   resolveRecreationAreas: (ids: number[]) =>
     fetchApi<RecreationAreaResult[]>(`/search/recreation-areas/resolve?${toParams({ ids })}`),
+  coverage: (recAreaIds: number[]) =>
+    fetchApi<AreaCoverage[]>(`/search/recreation-areas/coverage?${toParams({ ids: recAreaIds })}`),
   campgrounds: (q: string | null, recAreaIds: number[] | null) =>
     fetchApi<CampgroundResult[]>(`/search/campgrounds?${toParams({ q, rec_area_ids: recAreaIds })}`),
   resolveCampgrounds: (ids: number[]) =>

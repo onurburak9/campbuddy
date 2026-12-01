@@ -1,7 +1,7 @@
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from api.deps import get_current_user
-from api.schemas import RecreationAreaResult, CampgroundResult, CampsiteResult
+from api.schemas import RecreationAreaResult, RecreationAreaCoverage, CampgroundResult, CampsiteResult
 from core.services import search as search_svc
 
 router = APIRouter()
@@ -21,6 +21,14 @@ def resolve_recreation_areas(
     user=Depends(get_current_user),
 ):
     return search_svc.resolve_recreation_areas(ids)
+
+
+@router.get("/recreation-areas/coverage", response_model=List[RecreationAreaCoverage])
+def recreation_area_coverage(
+    ids: List[int] = Query(...),
+    user=Depends(get_current_user),
+):
+    return search_svc.recreation_area_coverage(ids)
 
 
 @router.get("/campgrounds", response_model=List[CampgroundResult])

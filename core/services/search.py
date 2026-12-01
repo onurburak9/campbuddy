@@ -1,4 +1,5 @@
 import logging
+import time
 from functools import lru_cache
 from typing import Optional
 
@@ -11,6 +12,16 @@ from core.services.exceptions import UpstreamError
 from core.services.ridb_assets import AssetsSearchError, search_assets
 
 logger = logging.getLogger(__name__)
+
+# lru_cache never expires on its own, so a long-running API process would keep
+# serving campground lists from whenever it started. Cached lookups that can
+# drift (campgrounds by area, area coverage) take the current cache epoch as an
+# extra key, so entries go stale after this long.
+SEARCH_CACHE_TTL_SECONDS = 24 * 60 * 60
+
+
+def _cache_epoch() -> int:
+    return int(time.time() // SEARCH_CACHE_TTL_SECONDS)
 
 
 @lru_cache(maxsize=1)
@@ -95,11 +106,11 @@ def _normalize_campground(facility) -> dict:
 
 def search_campgrounds(query: Optional[str], rec_area_ids: Optional[list] = None) -> list:
     key = tuple(sorted(rec_area_ids)) if rec_area_ids else None
-    return _search_campgrounds_cached(query, key)
+    return _search_campgrounds_cached(query, key, _cache_epoch())
 
 
 @lru_cache(maxsize=128)
-def _search_campgrounds_cached(query, rec_area_ids):
+def _search_campgrounds_cached(query, rec_area_ids, _epoch=None):
     if rec_area_ids:
         return _search_campgrounds_by_rec_area(rec_area_ids)
     try:
@@ -142,6 +153,74 @@ def resolve_campgrounds(ids: list) -> list:
         if facilities:
             results.append(_normalize_campground(facilities[0]))
     return results
+
+
+def recreation_area_coverage(rec_area_ids: list) -> list:
+    """What a scan targeting each Recreation Area will poll, and what it won't.
+
+    camply expands a Recreation Area by fetching RIDB's facilities for it and
+    keeping only enabled, reservable Campgrounds. This runs that same fetch
+    through camply's own filter, so "covered" can't drift from what a scan
+    polls, and also returns the Campground rows the filter drops.
+    """
+    epoch = _cache_epoch()
+    return [_coverage_for_area(int(rec_area_id), epoch) for rec_area_id in dict.fromkeys(rec_area_ids)]
+
+
+def _has_location(facility: dict) -> bool:
+    # RIDB umbrella rows such as "Mi Wok Ranger District Campgrounds" are typed
+    # Campground but aren't places: they carry no coordinates.
+    for key in ("FacilityLatitude", "FacilityLongitude"):
+        try:
+            if float(facility.get(key) or 0) != 0:
+                return True
+        except (TypeError, ValueError):
+            continue
+    return False
+
+
+def _by_name(items: list) -> list:
+    return sorted(items, key=lambda item: item["name"].lower())
+
+
+@lru_cache(maxsize=256)
+def _coverage_for_area(rec_area_id: int, _epoch=None) -> dict:
+    provider = _get_provider()
+    path = f"{RIDBConfig.REC_AREA_API_PATH}/{rec_area_id}/{RIDBConfig.FACILITIES_API_PATH}"
+    try:
+        # camply's paginator mutates params, so each call gets a fresh dict.
+        raw = provider._ridb_get_paginate(path=path, params={"full": "true"})
+        kept = RecreationDotGov._filter_facilities_responses(responses=raw)
+    except Exception as e:
+        raise UpstreamError(str(e)) from e
+
+    covered, covered_ids = [], set()
+    for facility in kept:
+        _, campground = RecreationDotGov.process_facilities_responses(facility=facility)
+        if campground is None:
+            continue
+        covered.append({"id": int(campground.facility_id), "name": campground.facility_name})
+        covered_ids.add(str(facility["FacilityID"]))
+
+    not_monitored = []
+    for facility in raw:
+        if facility.get("FacilityTypeDescription") != RecreationDotGov.facility_type:
+            continue
+        if str(facility.get("FacilityID")) in covered_ids or not _has_location(facility):
+            continue
+        if facility.get("Reservable") and facility.get("Enabled"):
+            continue  # passed camply's filter but failed to parse; camply skips it too
+        try:
+            facility_id = int(facility["FacilityID"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        not_monitored.append({
+            "id": facility_id,
+            "name": str(facility.get("FacilityName") or f"ID {facility_id}").title(),
+            "reason": "not_reservable" if not facility.get("Reservable") else "disabled",
+        })
+
+    return {"rec_area_id": rec_area_id, "covered": _by_name(covered), "not_monitored": _by_name(not_monitored)}
 
 
 def list_campsites(campground_ids: list) -> list:

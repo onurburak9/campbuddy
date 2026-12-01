@@ -11,6 +11,7 @@ vi.mock("../../api/search", () => ({
     resolveRecreationAreas: vi.fn().mockResolvedValue([]),
     resolveCampgrounds: vi.fn().mockResolvedValue([]),
     resolveCampsites: vi.fn().mockResolvedValue([]),
+    coverage: vi.fn().mockResolvedValue([]),
   },
 }));
 
@@ -114,16 +115,34 @@ describe("ConfigCard", () => {
     expect(screen.queryByRole("link", { name: "#2931" })).not.toBeInTheDocument();
   });
 
-  it("renders a target-count summary line", () => {
+  it("says how many campgrounds the scan polls", () => {
     wrap(<ConfigCard scan={scan} />);
-    expect(screen.getByText("Monitoring 2 campgrounds")).toBeInTheDocument();
+    expect(screen.getByTestId("config-coverage")).toHaveTextContent("Polls 2 campgrounds");
   });
 
-  it("joins multiple target categories in the summary", () => {
+  it("counts an area-only scan from its coverage and notes it on the area", async () => {
+    vi.mocked(search.coverage).mockResolvedValueOnce([{
+      rec_area_id: 2931,
+      covered: [{ id: 1, name: "A" }, { id: 2, name: "B" }, { id: 3, name: "C" }],
+      not_monitored: [],
+    }]);
+    wrap(<ConfigCard scan={{ ...scan, rec_area_ids: [2931], campground_ids: null }} />);
+    await waitFor(() => expect(screen.getByTestId("config-coverage")).toHaveTextContent("Polls 3 campgrounds"));
+    expect(screen.getByText("(3 covered)")).toBeInTheDocument();
+    expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("flags an area and a campground that a campsite pick drops", async () => {
+    vi.mocked(search.coverage).mockResolvedValueOnce([{
+      rec_area_id: 2931, covered: [{ id: 999, name: "Elsewhere" }], not_monitored: [],
+    }]);
+    vi.mocked(search.resolveCampsites).mockResolvedValueOnce([
+      { id: 42, name: "Site 1", loop: "A", campground_id: 10357111 },
+    ]);
     wrap(<ConfigCard scan={scanWithAllIds} />);
-    expect(
-      screen.getByText("Monitoring 1 campground across 1 recreation area across 1 campsite"),
-    ).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Part of this scan isn't scanned"));
+    expect(screen.getByTestId("config-coverage")).toHaveTextContent("Polls 1 campsite");
+    expect(screen.getAllByText("(not scanned)")).toHaveLength(2);
   });
 
   it("visually distinguishes expired search windows from active ones", () => {

@@ -22,6 +22,12 @@ import {
   hasSeenWizardDatesTour,
 } from "../../lib/tour";
 
+// Recreation Area coverage (GET /search/recreation-areas/coverage) is fetched
+// by the scan form and Configuration card; these tests don't exercise it.
+beforeEach(() => {
+  server.use(http.get("/api/v1/search/recreation-areas/coverage", () => HttpResponse.json([])));
+});
+
 const startWizardProviderTourMock = vi.mocked(startWizardProviderTour);
 const hasSeenWizardTourMock = vi.mocked(hasSeenWizardTour);
 const startWizardDatesTourMock = vi.mocked(startWizardDatesTour);
