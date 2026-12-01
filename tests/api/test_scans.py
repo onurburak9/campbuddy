@@ -88,6 +88,26 @@ def test_create_scan_rejects_invalid_day_of_week(auth_client):
     assert resp.status_code == 422
 
 
+def test_create_scan_accepts_equipment_types(auth_client):
+    client, _ = auth_client
+    resp = client.post("/api/v1/scans", json={"search_windows": WINDOWS, "equipment_types": ["tent", "horse"]})
+    assert resp.status_code == 201
+    assert resp.json()["equipment_types"] == ["tent", "horse"]
+
+
+def test_create_scan_defaults_equipment_types_to_null(auth_client):
+    client, _ = auth_client
+    resp = client.post("/api/v1/scans", json={"search_windows": WINDOWS})
+    assert resp.status_code == 201
+    assert resp.json()["equipment_types"] is None
+
+
+def test_create_scan_rejects_invalid_equipment_type(auth_client):
+    client, _ = auth_client
+    resp = client.post("/api/v1/scans", json={"search_windows": WINDOWS, "equipment_types": ["unicycle"]})
+    assert resp.status_code == 422
+
+
 def test_get_scan_returns_scan(auth_client):
     client, info = auth_client
     scan_id = _make_scan(info["id"])
@@ -120,6 +140,21 @@ def test_update_scan_changes_nights(auth_client):
     resp = client.patch(f"/api/v1/scans/{scan_id}", json={"nights": 3})
     assert resp.status_code == 200
     assert resp.json()["nights"] == 3
+
+
+def test_update_scan_changes_equipment_types(auth_client):
+    client, info = auth_client
+    scan_id = _make_scan(info["id"])
+    resp = client.patch(f"/api/v1/scans/{scan_id}", json={"equipment_types": ["rv"]})
+    assert resp.status_code == 200
+    assert resp.json()["equipment_types"] == ["rv"]
+
+
+def test_update_scan_rejects_invalid_equipment_type(auth_client):
+    client, info = auth_client
+    scan_id = _make_scan(info["id"])
+    resp = client.patch(f"/api/v1/scans/{scan_id}", json={"equipment_types": ["unicycle"]})
+    assert resp.status_code == 422
 
 
 def test_patch_scan_ignores_status_field(auth_client):
@@ -229,6 +264,7 @@ def test_all_scan_routes_require_auth(client):
         "/api/v1/scans/1/runs/count",
         "/api/v1/scans/1/results",
         "/api/v1/scans/1/stats",
+        "/api/v1/scans/1/stats/daily",
     ]:
         resp = client.get(path)
         assert resp.status_code == 401, f"GET {path} should return 401"
@@ -369,3 +405,35 @@ def test_get_stats_includes_next_run_and_duration_fields(auth_client):
     assert "next_run_at" in data
     assert data["next_run_at"] is not None  # never-run active scan → "now"
     assert data["last_run_duration_seconds"] is None
+
+
+def test_get_daily_stats_returns_requested_number_of_buckets(auth_client):
+    client, info = auth_client
+    scan_id = _make_scan(info["id"])
+    resp = client.get(f"/api/v1/scans/{scan_id}/stats/daily?days=14")
+    assert resp.status_code == 200
+    data = resp.json()
+    assert len(data) == 14
+    assert set(data[0]) == {"date", "runs", "successes", "no_results", "errors", "new_sites"}
+
+
+def test_get_daily_stats_defaults_to_30_days(auth_client):
+    client, info = auth_client
+    scan_id = _make_scan(info["id"])
+    resp = client.get(f"/api/v1/scans/{scan_id}/stats/daily")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 30
+
+
+@pytest.mark.parametrize("days", [0, 91])
+def test_get_daily_stats_rejects_out_of_range_days(auth_client, days):
+    client, info = auth_client
+    scan_id = _make_scan(info["id"])
+    resp = client.get(f"/api/v1/scans/{scan_id}/stats/daily?days={days}")
+    assert resp.status_code == 422
+
+
+def test_get_daily_stats_returns_404_for_missing_scan(auth_client):
+    client, _ = auth_client
+    resp = client.get("/api/v1/scans/9999/stats/daily")
+    assert resp.status_code == 404

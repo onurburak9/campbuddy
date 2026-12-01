@@ -82,6 +82,7 @@ def seed(yaml_path: str):
                 nights=s.get("nights", 1),
                 days_of_week=s.get("days_of_week"),
                 weekends_only=s.get("weekends_only", False),
+                equipment_types=s.get("equipment_types"),
                 notify_via_email=s.get("notify_via_email", True),
                 notify_via_telegram=s.get("notify_via_telegram", False),
                 notify_on_new_only=s.get("notify_on_new_only", True),
@@ -123,13 +124,16 @@ def list_users():
         for u in users:
             has_pw = "yes" if u.hashed_password else "NO"
             tg = "yes" if u.telegram_chat_id else "no"
+            # Both are required before auto_book will attempt a cart-add.
+            recgov = "yes" if (u.recreationgov_email and u.recreationgov_password) else "NO"
             scans = (
                 db.query(Scan)
                 .filter(Scan.user_id == u.id, Scan.deleted_at.is_(None))
                 .count()
             )
             click.echo(
-                f"[{u.id:3}] {u.email:32} | login-pw={has_pw:3} | telegram={tg:3} | scans={scans} | limit={u.scan_limit}"
+                f"[{u.id:3}] {u.email:32} | login-pw={has_pw:3} | recgov={recgov:3} "
+                f"| telegram={tg:3} | scans={scans} | limit={u.scan_limit}"
             )
 
 
@@ -216,6 +220,7 @@ def test_notify(scan_id: int):
             booking_url="https://www.recreation.gov/camping/campsites/99999",
             cart_added=False,
             nights=3,
+            recreation_area="TEST — Yosemite National Park",
         )
         notify_available(scan, [payload], settings)
     click.echo("Test notification sent.")

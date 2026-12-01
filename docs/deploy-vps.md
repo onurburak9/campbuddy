@@ -1,7 +1,7 @@
 # VPS Deployment (CI/CD via GitHub Actions)
 
 CampBuddy redeploys automatically whenever a commit lands on `main` **and** the
-tests + migration checks pass. Images are built once on the GitHub runner,
+backend tests, migration checks, frontend unit tests and e2e all pass. Images are built once on the GitHub runner,
 pushed to the GitHub Container Registry (GHCR), and pulled on the VPS — the VPS
 never builds anything.
 
@@ -12,11 +12,11 @@ push to main
       │
       ▼
 .github/workflows/ci.yml
-  ┌────────┐   ┌──────────────┐
-  │  test  │   │  migrations  │     (also run on every PR)
-  └───┬────┘   └──────┬───────┘
-      └───────┬───────┘
-              ▼   needs: [test, migrations]  +  only on push to main
+  ┌────────┐ ┌────────────┐ ┌──────────┐ ┌─────┐
+  │  test  │ │ migrations │ │ frontend │ │ e2e │   (also run on every PR)
+  └───┬────┘ └─────┬──────┘ └────┬─────┘ └──┬──┘
+      └─────────┴──────┬──────┴─────────┘
+              ▼   needs: [test, migrations, frontend, e2e]  +  only on push to main
         ┌──────────┐
         │  build   │  build 3 images, push to GHCR, tagged :<commit-sha> and :latest
         └────┬─────┘

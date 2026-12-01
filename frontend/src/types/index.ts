@@ -1,5 +1,6 @@
 export type ScanStatus = "active" | "paused" | "completed";
 export type RunOutcome = "success" | "no_results" | "error";
+export type EquipmentType = "tent" | "rv" | "trailer" | "vehicle" | "horse";
 
 export interface User {
   id: number;
@@ -18,6 +19,15 @@ export interface ScanStats {
   hit_rate: number; // 0–100
   next_run_at: string | null;
   last_run_duration_seconds: number | null;
+}
+
+export interface DailyStatsBucket {
+  date: string; // ISO date YYYY-MM-DD, UTC day
+  runs: number;
+  successes: number;
+  no_results: number;
+  errors: number;
+  new_sites: number;
 }
 
 export interface SearchWindow {
@@ -43,6 +53,7 @@ export interface Scan {
   nights: number;
   days_of_week: number[] | null;
   weekends_only: boolean;
+  equipment_types: EquipmentType[] | null;
   notify_via_email: boolean;
   notify_via_telegram: boolean;
   notify_on_new_only: boolean;
@@ -77,6 +88,8 @@ export interface ScanResult {
   last_seen_at: string;
   is_available: boolean;
   cart_added: boolean;
+  /** Why the cart-add failed. Null when it succeeded or was never attempted. */
+  cart_error?: string | null;
   notified: boolean;
 }
 
@@ -91,6 +104,7 @@ export interface ScanCreatePayload {
   nights: number;
   days_of_week?: number[] | null;
   weekends_only: boolean;
+  equipment_types?: EquipmentType[] | null;
   notify_via_email: boolean;
   notify_via_telegram: boolean;
   notify_on_new_only: boolean;
@@ -132,6 +146,10 @@ export interface AdminScan {
   status: ScanStatus;
   polling_interval: number;
   created_at: string;
+}
+
+export interface AdminScanDetail extends Scan {
+  user_email: string;
 }
 
 export const PROVIDERS = [

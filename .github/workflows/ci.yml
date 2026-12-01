@@ -1,7 +1,8 @@
 name: CI
 
-# One workflow gates the whole pipeline: tests + migration checks run on every
-# push and PR; build + deploy run only after both pass on a push to main.
+# One workflow gates the whole pipeline: backend tests, migration checks,
+# frontend unit tests and e2e run on every push and PR; build + deploy run only
+# after all four pass on a push to main.
 on:
   push:
     branches: [main]
@@ -38,9 +39,47 @@ jobs:
       - name: Check for schema drift
         run: DATABASE_URL="sqlite:///./data/ci.db" alembic check
 
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
   build:
     # Only build/push real images once code is proven green, and never for PRs.
-    needs: [test, migrations]
+    needs: [test, migrations, frontend, e2e]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -121,7 +160,13 @@ jobs:
             # -a so crashed/exited containers (e.g. a failed migration in `app`)
             # still show up; without it Compose V2 hides non-running containers
             # and the check would pass over a container that died on startup.
-            sleep 5
+            # Wait (up to ~90s) for healthchecks to leave "starting", so the
+            # unhealthy check below sees a real verdict, not a fresh container.
+            for i in $(seq 1 30); do
+              starting=$(docker compose ps -a --format '{{.Service}} {{.Health}}' | awk '$2 == "starting"')
+              [ -z "$starting" ] && break
+              sleep 3
+            done
             docker compose ps -a
 
             not_running=$(docker compose ps -a --format '{{.Service}} {{.State}}' | awk '$2 != "running"')

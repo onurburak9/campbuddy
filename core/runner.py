@@ -8,6 +8,16 @@ from db.session import get_db
 from core.availability import active_windows, check_availability
 from core.booking import attempt_cart_add_batch, sidecar_healthy
 from core.crypto import decrypt_password
+from core.events import (
+    REASON_NO_CREDENTIALS,
+    REASON_OVER_CAP,
+    REASON_SIDECAR_UNAVAILABLE,
+    RESULT_FAILURE,
+    RESULT_SKIPPED,
+    RESULT_SUCCESS,
+    cart_add_event,
+    classify_cart_error,
+)
 from core.notifier import (
     notify_available,
     notify_cart_results,
@@ -109,6 +119,7 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
                 campsite_type=site.campsite_type, booking_date=booking_date,
                 booking_end_date=booking_end_date, booking_url=site.booking_url,
                 cart_added=False, nights=scan.nights,
+                recreation_area=site.recreation_area,
             )
             new_items.append((
                 result.id, payload,
@@ -155,28 +166,58 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
     if not scan.auto_book:
         return
     if not (user and user.recreationgov_email and user.recreationgov_password):
+        # auto_book is on but the account has no Recreation.gov login stored.
+        # Returning silently here is indistinguishable from "nothing was
+        # available", so surface it as a skip.
+        logger.info(cart_add_event(
+            result=RESULT_SKIPPED, scan_id=scan_id,
+            reason=REASON_NO_CREDENTIALS, found=len(new_items),
+        ))
         return
 
     try:
         if not sidecar_healthy(settings):
             logger.warning("Sidecar unhealthy; skipping cart-add for scan %d", scan_id)
+            logger.info(cart_add_event(
+                result=RESULT_SKIPPED, scan_id=scan_id,
+                reason=REASON_SIDECAR_UNAVAILABLE, found=len(new_items),
+            ))
             notify_cart_results(scan, payloads, settings, sidecar_available=False)
             return
 
         pw = decrypt_password(user.recreationgov_password, settings.encryption_key)
-        sites_payload = [s for _, _, s in new_items]
+        # Each add places a real 15-minute hold on a live campsite, and the
+        # sidecar works through them one at a time — a popular campground can
+        # free up dozens of sites at once, so only the first few are carted.
+        cart_items = new_items[: settings.cart_add_max_sites]
+        if len(new_items) > len(cart_items):
+            logger.info(cart_add_event(
+                result=RESULT_SKIPPED, scan_id=scan_id, reason=REASON_OVER_CAP,
+                capped=len(cart_items), found=len(new_items),
+            ))
+        sites_payload = [s for _, _, s in cart_items]
         results = attempt_cart_add_batch(sites_payload, user.recreationgov_email, pw, settings)
 
         now = _now()
         with get_db(session_factory) as db:
-            for (rid, payload, _), res in zip(new_items, results):
+            for (rid, payload, site), res in zip(cart_items, results):
                 carted = bool(res.get("success"))
+                error = None if carted else (res.get("error") or "")
                 payload.cart_added = carted
                 row = db.query(ScanResult).filter(ScanResult.id == rid).first()
                 if row:
                     row.cart_added = carted
+                    row.cart_error = error
                     if carted:
                         row.cart_added_at = now
+                logger.info(cart_add_event(
+                    result=RESULT_SUCCESS if carted else RESULT_FAILURE,
+                    scan_id=scan_id,
+                    campsite_id=row.campsite_id if row else None,
+                    reason=None if carted else classify_cart_error(error),
+                    duration_ms=res.get("duration_ms"),
+                    error=error,
+                ))
         notify_cart_results(scan, payloads, settings)
     except Exception as e:
         logger.error("Cart-add/notify phase failed for scan %d: %s", scan_id, e)

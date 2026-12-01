@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,10 +12,17 @@ vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ user: mockUser(
 vi.mock("../../lib/tour");
 
 import { ScanWizardPanel } from "./ScanWizardPanel";
-import { startWizardProviderTour, hasSeenWizardTour } from "../../lib/tour";
+import {
+  startWizardProviderTour,
+  hasSeenWizardTour,
+  startWizardDatesTour,
+  hasSeenWizardDatesTour,
+} from "../../lib/tour";
 
 const startWizardProviderTourMock = vi.mocked(startWizardProviderTour);
 const hasSeenWizardTourMock = vi.mocked(hasSeenWizardTour);
+const startWizardDatesTourMock = vi.mocked(startWizardDatesTour);
+const hasSeenWizardDatesTourMock = vi.mocked(hasSeenWizardDatesTour);
 
 function wrap(ui: React.ReactNode) {
   const qc = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
@@ -23,6 +30,14 @@ function wrap(ui: React.ReactNode) {
 }
 
 describe("ScanWizardPanel", () => {
+  // Date fixtures below are relative to this instant; pinning the clock keeps
+  // them from silently drifting into the past as real time passes.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0));
+  });
+  afterEach(() => vi.useRealTimers());
+
   beforeEach(() => {
     // Adding an id via the fallback "Add by ID" input triggers a resolve-on-mount
     // request for its real name; stub it so tests don't hit an unhandled request.
@@ -46,14 +61,13 @@ describe("ScanWizardPanel", () => {
     // Step 1 — add a Recreation Area by ID via the SearchSelect's fallback input
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: /next/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
     // Step 2 — add a window
     await userEvent.click(screen.getByRole("button", { name: /add window/i }));
-    const dates = screen.getAllByDisplayValue("");
-    // first two empty inputs are the date pickers
-    await userEvent.type(dates[0], "2026-07-01");
-    await userEvent.type(dates[1], "2026-07-03");
-    await userEvent.click(screen.getByRole("button", { name: /next/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
     // Step 3 — create
     await userEvent.click(screen.getByRole("button", { name: /create scan/i }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(99));
@@ -65,12 +79,12 @@ describe("ScanWizardPanel", () => {
 
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: /next/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
     await userEvent.click(screen.getByRole("button", { name: /add window/i }));
-    const dates = screen.getAllByDisplayValue("");
-    await userEvent.type(dates[0], "2026-07-01");
-    await userEvent.type(dates[1], "2026-07-03");
-    await userEvent.click(screen.getByRole("button", { name: /next/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
 
     expect(screen.getByText(/reached your scan limit/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create scan/i })).toBeDisabled();
@@ -81,7 +95,7 @@ describe("ScanWizardPanel", () => {
     expect(screen.getByText(/step 1 of 3 · provider & sites/i)).toBeInTheDocument();
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: /next/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
     expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
   });
 
@@ -89,6 +103,9 @@ describe("ScanWizardPanel", () => {
     startWizardProviderTourMock.mockClear();
     hasSeenWizardTourMock.mockClear();
     hasSeenWizardTourMock.mockReturnValue(true);
+    startWizardDatesTourMock.mockClear();
+    hasSeenWizardDatesTourMock.mockClear();
+    hasSeenWizardDatesTourMock.mockReturnValue(true);
   });
 
   it("auto-starts the provider tour on mount when it hasn't been seen", () => {
@@ -102,14 +119,90 @@ describe("ScanWizardPanel", () => {
     expect(startWizardProviderTourMock).not.toHaveBeenCalled();
   });
 
-  it("replays the provider tour via the help icon, and hides the icon once past step 1", async () => {
+  it("replays the tour for whichever step the user is on", async () => {
     wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
     await userEvent.click(screen.getAllByRole("button", { name: /show tips for this step/i })[0]);
     expect(startWizardProviderTourMock).toHaveBeenCalledTimes(1);
 
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: /next/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+
+    await userEvent.click(screen.getAllByRole("button", { name: /show tips for this step/i })[0]);
+    expect(startWizardDatesTourMock).toHaveBeenCalledTimes(1);
+    expect(startWizardProviderTourMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("auto-starts the dates tour the first time the user reaches the dates step", async () => {
+    hasSeenWizardDatesTourMock.mockReturnValue(false);
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
+    expect(startWizardDatesTourMock).not.toHaveBeenCalled();
+
+    await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
+    await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+
+    expect(startWizardDatesTourMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not auto-start the dates tour once it has been seen", async () => {
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
+    await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
+    await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+
+    expect(startWizardDatesTourMock).not.toHaveBeenCalled();
+  });
+
+  it("hides the help icon on the notifications step, which has no tour", async () => {
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
+    await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
+    await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /add window/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+
     expect(screen.queryByRole("button", { name: /show tips for this step/i })).not.toBeInTheDocument();
+  });
+
+  it("blocks advancing past the dates step when no search window has been added", async () => {
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
+
+    await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
+    await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+
+    expect(screen.getByText(/add at least one search window with start and end dates/i))
+      .toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
+  });
+
+  it("blocks advancing past the dates step when every window has already ended", async () => {
+    // The range picker can't select a past date directly, so this simulates
+    // the realistic path instead: pick a valid near-future window, then let
+    // time pass (the user leaves the wizard open) until it's ended.
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
+
+    await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
+    await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /add window/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
+    await userEvent.click(screen.getByRole("button", { name: "June 16, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "June 18, 2026" }));
+
+    vi.setSystemTime(new Date(2026, 5, 19, 12, 0, 0));
+    // The blocking check is computed at render time, so force a re-render
+    // after the clock jump rather than relying on one happening on its own.
+    await userEvent.click(screen.getByRole("switch", { name: "Weekends only" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+
+    expect(screen.getByText(/at least one search window must end today or later/i))
+      .toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
   });
 });

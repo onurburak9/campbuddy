@@ -19,6 +19,7 @@ def settings():
     s = MagicMock()
     s.encryption_key = "dGVzdGtleXRlc3RrZXl0ZXN0a2V5dGVzdGtleXQ="
     s.playwright_service_url = "http://playwright:8001"
+    s.cart_add_max_sites = 5
     return s
 
 
@@ -103,6 +104,14 @@ def test_run_saves_result_and_marks_cart_when_autobook_on(factory, scan_id, sett
         assert result.cart_added is True
         assert result.notified is True
     mock_notify_available.assert_called_once()
+
+
+def test_run_passes_recreation_area_to_notification_payload(factory, scan_id, settings, mocker):
+    mocker.patch("core.runner.check_availability", return_value=[make_site()])
+    mock_notify_available = mocker.patch("core.runner.notify_available")
+    run_scan(scan_id, factory, settings)
+    payloads = mock_notify_available.call_args.args[1]
+    assert payloads[0].recreation_area == "Yosemite National Park"
 
 
 def test_dedup_skips_same_site_same_date(factory, scan_id, settings, mocker):
@@ -296,6 +305,176 @@ def test_sidecar_unhealthy_notifies_unavailable_and_skips_cartadd(factory, scan_
     batch.assert_not_called()
     cart_results.assert_called_once()
     assert cart_results.call_args.kwargs["sidecar_available"] is False
+
+
+def _enable_autobook(factory, scan_id):
+    with factory() as db:
+        db.query(Scan).filter(Scan.id == scan_id).update({"auto_book": True})
+        db.commit()
+
+
+def _many_sites(n):
+    return [make_site(campsite_id=str(1000 + i)) for i in range(n)]
+
+
+def test_cart_add_is_capped_at_the_configured_maximum(factory, scan_id, settings, mocker):
+    """Acorn alone returns 69 free sites; each add places a real 15-minute hold."""
+    settings.cart_add_max_sites = 3
+    _enable_autobook(factory, scan_id)
+    mocker.patch("core.runner.check_availability", return_value=_many_sites(12))
+    mocker.patch("core.runner.sidecar_healthy", return_value=True)
+    mocker.patch("core.runner.decrypt_password", return_value="plaintext")
+    mocker.patch("core.runner.notify_available")
+    mocker.patch("core.runner.notify_cart_results")
+    batch = mocker.patch("core.runner.attempt_cart_add_batch",
+                         return_value=[{"success": True, "error": None}] * 3)
+    run_scan(scan_id, factory, settings)
+    assert len(batch.call_args.args[0]) == 3
+
+
+def test_sites_beyond_the_cap_are_not_marked_as_carted(factory, scan_id, settings, mocker):
+    settings.cart_add_max_sites = 3
+    _enable_autobook(factory, scan_id)
+    mocker.patch("core.runner.check_availability", return_value=_many_sites(12))
+    mocker.patch("core.runner.sidecar_healthy", return_value=True)
+    mocker.patch("core.runner.decrypt_password", return_value="plaintext")
+    mocker.patch("core.runner.notify_available")
+    mocker.patch("core.runner.notify_cart_results")
+    mocker.patch("core.runner.attempt_cart_add_batch",
+                 return_value=[{"success": True, "error": None}] * 3)
+    run_scan(scan_id, factory, settings)
+    with factory() as db:
+        rows = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).all()
+        assert sum(1 for r in rows if r.cart_added) == 3
+        assert len(rows) == 12
+
+
+def test_every_found_site_is_still_notified_when_cart_add_is_capped(factory, scan_id, settings, mocker):
+    settings.cart_add_max_sites = 3
+    _enable_autobook(factory, scan_id)
+    mocker.patch("core.runner.check_availability", return_value=_many_sites(12))
+    mocker.patch("core.runner.sidecar_healthy", return_value=True)
+    mocker.patch("core.runner.decrypt_password", return_value="plaintext")
+    mocker.patch("core.runner.notify_available")
+    mocker.patch("core.runner.attempt_cart_add_batch",
+                 return_value=[{"success": True, "error": None}] * 3)
+    cart_results = mocker.patch("core.runner.notify_cart_results")
+    run_scan(scan_id, factory, settings)
+    assert len(cart_results.call_args.args[1]) == 12
+
+
+def _autobook_run(factory, scan_id, settings, mocker, sites, results, healthy=True):
+    _enable_autobook(factory, scan_id)
+    mocker.patch("core.runner.check_availability", return_value=sites)
+    mocker.patch("core.runner.sidecar_healthy", return_value=healthy)
+    mocker.patch("core.runner.decrypt_password", return_value="plaintext")
+    mocker.patch("core.runner.notify_available")
+    mocker.patch("core.runner.notify_cart_results")
+    mocker.patch("core.runner.attempt_cart_add_batch", return_value=results)
+    run_scan(scan_id, factory, settings)
+
+
+DISABLED = {"success": False, "error": "Add to Cart is disabled for these dates"}
+
+
+def test_cart_failure_reason_is_persisted(factory, scan_id, settings, mocker):
+    """cart_added=False alone can't distinguish failure from never-attempted."""
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()], [DISABLED])
+    with factory() as db:
+        row = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).first()
+        assert row.cart_added is False
+        assert "disabled" in row.cart_error
+
+
+def test_cart_success_records_no_error(factory, scan_id, settings, mocker):
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()],
+                  [{"success": True, "error": None}])
+    with factory() as db:
+        row = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).first()
+        assert row.cart_added is True
+        assert row.cart_error is None
+
+
+def test_cart_success_emits_a_structured_event(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()],
+                  [{"success": True, "error": None, "duration_ms": 18004}])
+    line = next(r.message for r in caplog.records if "event=cart_add" in r.message)
+    assert "result=success" in line
+    assert "duration_ms=18004" in line
+
+
+def test_cart_failure_event_carries_a_reason_code(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()], [DISABLED])
+    line = next(r.message for r in caplog.records if "event=cart_add" in r.message)
+    assert "result=failure" in line
+    assert "reason=button_disabled" in line
+
+
+def test_cart_event_is_a_single_line(factory, scan_id, settings, mocker, caplog):
+    """A multi-line Playwright error would split into several Loki entries."""
+    caplog.set_level("INFO", logger="core.runner")
+    multiline = {"success": False, "error": "Timeout 45000ms exceeded.\nwaiting for locator"}
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()], [multiline])
+    line = next(r.message for r in caplog.records if "event=cart_add" in r.message)
+    assert "\n" not in line
+
+
+def test_sites_over_the_cap_are_logged_as_skipped(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    settings.cart_add_max_sites = 2
+    _autobook_run(factory, scan_id, settings, mocker, _many_sites(7),
+                  [{"success": True, "error": None}] * 2)
+    line = next(r.message for r in caplog.records
+                if "event=cart_add" in r.message and "result=skipped" in r.message)
+    assert "reason=over_cap" in line
+    assert "found=7" in line
+
+
+def test_missing_recreationgov_credentials_are_logged_as_skipped(
+    factory, scan_id, settings, mocker, caplog
+):
+    """auto_book on without stored credentials used to return in silence, which
+    looks identical to 'nothing was available'."""
+    caplog.set_level("INFO", logger="core.runner")
+    with factory() as db:
+        db.query(User).update({"recreationgov_email": None, "recreationgov_password": None})
+        db.commit()
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()], [])
+    line = next(r.message for r in caplog.records
+                if "event=cart_add" in r.message and "result=skipped" in r.message)
+    assert "reason=no_credentials" in line
+
+
+def test_no_cart_add_attempted_without_credentials(factory, scan_id, settings, mocker):
+    _enable_autobook(factory, scan_id)
+    with factory() as db:
+        db.query(User).update({"recreationgov_email": None, "recreationgov_password": None})
+        db.commit()
+    mocker.patch("core.runner.check_availability", return_value=[make_site()])
+    mocker.patch("core.runner.sidecar_healthy", return_value=True)
+    mocker.patch("core.runner.notify_available")
+    batch = mocker.patch("core.runner.attempt_cart_add_batch")
+    run_scan(scan_id, factory, settings)
+    batch.assert_not_called()
+
+
+def test_autobook_off_stays_quiet(factory, scan_id, settings, mocker, caplog):
+    """Not an anomaly — must not add noise to the cart_add stream."""
+    caplog.set_level("INFO", logger="core.runner")
+    mocker.patch("core.runner.check_availability", return_value=[make_site()])
+    mocker.patch("core.runner.notify_available")
+    run_scan(scan_id, factory, settings)  # fixture defaults auto_book False
+    assert not any("event=cart_add" in r.message for r in caplog.records)
+
+
+def test_unhealthy_sidecar_is_logged_as_skipped(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()], [], healthy=False)
+    line = next(r.message for r in caplog.records
+                if "event=cart_add" in r.message and "result=skipped" in r.message)
+    assert "reason=sidecar_unavailable" in line
 
 
 def test_notified_only_set_on_available_success(factory, scan_id, settings, mocker):
