@@ -60,7 +60,9 @@ export function FeedbackWidget({ className = "flex h-8 w-8" }: { className?: str
         title="Send feedback"
         onClick={() => setOpen(true)}
         className={cn(
-          "items-center justify-center rounded-md text-campfire-600 transition-colors hover:bg-campfire-50 dark:text-campfire-300 dark:hover:bg-campfire-900/40",
+          // It sits on the menu bar's colors (the rail, or the phone's top bar).
+          "items-center justify-center rounded-xl text-rail-mark transition-colors hover:bg-rail-on",
+          "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
           className
         )}
       >

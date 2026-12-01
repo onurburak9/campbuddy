@@ -21,7 +21,7 @@ export function AdminPage() {
   if (user && !user.is_admin) return <Navigate to="/" replace />;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-sand-50 dark:bg-[#0D0D0D]">
+    <div className="flex h-screen overflow-hidden bg-page">
       <IconSidebar
         onOpenScans={() => navigate("/")}
         open={sidebarOpen}

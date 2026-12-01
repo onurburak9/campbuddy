@@ -62,6 +62,8 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       { name: "--rail-ink", use: "menu icons", on: "--rail" },
       { name: "--rail-on", use: "open item", on: "--rail" },
       { name: "--rail-mark", use: "open item marker", on: "--rail" },
+      { name: "--rail-ink-on", use: "open item and logo", on: "--rail" },
+      { name: "--avatar", use: "account button" },
     ],
   },
   {

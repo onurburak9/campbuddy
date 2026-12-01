@@ -51,6 +51,8 @@ export default {
         "rail-ink": "var(--rail-ink)",
         "rail-on": "var(--rail-on)",
         "rail-mark": "var(--rail-mark)",
+        "rail-ink-on": "var(--rail-ink-on)",
+        avatar: "var(--avatar)",
         listbg: "var(--listbg)",
         listitem: "var(--listitem)",
       },

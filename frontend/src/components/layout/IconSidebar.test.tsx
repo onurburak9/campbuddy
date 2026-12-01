@@ -24,10 +24,9 @@ afterEach(() => {
 });
 
 describe("IconSidebar", () => {
-  it("switches the site to night from the account menu", async () => {
+  it("switches the site to night from the menu bar's moon button", async () => {
     render(<MemoryRouter><IconSidebar onOpenScans={vi.fn()} /></MemoryRouter>);
-    await userEvent.click(screen.getByRole("button", { name: /account menu/i }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Switch to night" }));
+    await userEvent.click(screen.getByRole("button", { name: "Switch to night" }));
     expect(setSetting).toHaveBeenCalledOnce();
     expect(setSetting).toHaveBeenCalledWith("night");
   });
@@ -35,10 +34,24 @@ describe("IconSidebar", () => {
   it("switches the site to day when it's night", async () => {
     mockMode.mockReturnValue("night");
     render(<MemoryRouter><IconSidebar onOpenScans={vi.fn()} /></MemoryRouter>);
-    await userEvent.click(screen.getByRole("button", { name: /account menu/i }));
-    await userEvent.click(screen.getByRole("menuitem", { name: "Switch to day" }));
+    await userEvent.click(screen.getByRole("button", { name: "Switch to day" }));
     expect(setSetting).toHaveBeenCalledOnce();
     expect(setSetting).toHaveBeenCalledWith("day");
+  });
+
+  it("has the tent at the top going home, out of the way of keyboards and screen readers", () => {
+    const { container } = render(<MemoryRouter><IconSidebar onOpenScans={vi.fn()} /></MemoryRouter>);
+    const tent = container.querySelector('a[aria-hidden="true"]') as HTMLAnchorElement;
+    expect(tent).toHaveAttribute("href", "/");
+    expect(tent).toHaveAttribute("tabindex", "-1");
+    // Screen readers get one link home: Scans.
+    expect(screen.getAllByRole("link").filter((a) => a.getAttribute("href") === "/")).toHaveLength(1);
+  });
+
+  it("keeps only Log out in the account menu", async () => {
+    render(<MemoryRouter><IconSidebar onOpenScans={vi.fn()} /></MemoryRouter>);
+    await userEvent.click(screen.getByRole("button", { name: /account menu/i }));
+    expect(screen.getAllByRole("menuitem").map((m) => m.textContent)).toEqual(["Log out"]);
   });
 
   it("logs out from the account menu", async () => {
