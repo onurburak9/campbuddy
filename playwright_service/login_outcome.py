@@ -149,6 +149,19 @@ def reply_shape(body: str | None) -> dict:
     return shape
 
 
+# Recreation.gov's fallback after a low reCAPTCHA score (scan 25, Dec 1):
+# "Additional Verification Required — We weren't able to verify that you're
+# human just yet. Please complete the reCAPTCHA challenge below and try again."
+_VERIFICATION_NOTICE = re.compile(
+    r"verify that you.re human|recaptcha challenge|additional verification", re.I)
+
+
+def has_verification_notice(modal_text: str | None) -> bool:
+    """Grafana-safe reduction of the modal's text: the text itself (which
+    shows the typed email) stays in the local debug file."""
+    return bool(modal_text) and bool(_VERIFICATION_NOTICE.search(modal_text))
+
+
 class LoginFailed(Exception):
     """A sign-in that did not reach the logged-in state, with its cause."""
 

@@ -164,6 +164,8 @@ event=recgov_login result=failure login_detail=no_logged_in_marker auth_status=2
 | `auth_flags` | top-level **auth-flow** booleans that are true, e.g. `prompt_mfa`. Nothing from nested objects such as `account`: flags about the person are personal data even at one bit |
 | `form_ms`, `submit_ms`, `duration_ms` | time to the rendered form, time from submit to giving up, total |
 | `inner_width`, `url_path`, `modal_open` | on failure: viewport width (in the narrow layout the account button moves into the Navigation Menu, so a small width would explain a missing marker), path (no query), whether the login modal was still open |
+| `verification_notice` | on failure: `true` when the modal shows Recreation.gov's "Additional Verification Required … verify that you're human … complete the reCAPTCHA challenge" notice. Only this boolean is shipped; the modal's text (which shows the typed email) stays in the local facts file |
+| `captcha_widget` | on failure: `rendered` if a visible reCAPTCHA iframe is on the page, `absent` otherwise. After a 4xx the sidecar waits `CHALLENGE_SETTLE_MS` (5s) before capturing so the widget has time to draw |
 | `artifact` | on failure: session id of the [local debug files](#seeing-what-the-browser-showed), present only if they were written |
 
 No values are read from a 2xx reply, which carries a JWT and the account
@@ -199,27 +201,39 @@ trace holds session cookies, so never paste them into issues or chats.
 
 | File | When | Contents |
 |------|------|----------|
-| `<artifact>-login.png` | every failed sign-in | full-page screenshot at the moment we gave up |
-| `<artifact>-login.json` | every failed sign-in | header button labels, dialog/heading text, `method path status` of every recreation.gov API call and page navigation after submit (no query strings, no bodies), the auth reply's key names, timings |
+| `<artifact>-login.png` | every failed sign-in | viewport screenshot at the moment we gave up (full-page captures resized the page and timed out on the 1-vCPU VPS) |
+| `<artifact>-login.json` | every failed sign-in | the login modal's own text (`modal_text`: the verification notice shows up here), header button labels, dialog/heading text, `method path status` of every recreation.gov API call and page navigation after submit (no query strings, no bodies), the auth reply's key names, timings |
 | `<artifact>.webm` | opt-in `video` | video of the whole session. The email is visible being typed; the password shows as dots |
-| `<artifact>-trace.zip` | opt-in `trace` | Playwright trace (DOM snapshots, network, console), **started after the auth reply**, so the request carrying the password is not in it |
+| `<artifact>-trace.zip` | opt-in `trace` | Playwright trace (DOM snapshots, network, console), **started after the auth reply** and only after the password field has been cleared (snapshots record input values), so the password is in neither the requests nor the DOM. If the field can't be cleared, no trace is started |
 
 Retention: newest 20 screenshots/facts files and 5 videos/traces. Files are
-owner-only (root), so fetch them through Docker. The restricted deploy user
-from #86 may need `sudo` for `docker compose` and for editing `.env`:
+root-owned and `0600`, so a plain `scp` gets "Permission denied". Make a copy
+you own, fetch it, then delete the copy. `sudo docker compose cp` doesn't help:
+its copies are root-owned too.
 
 ```bash
-# on the droplet
-docker compose cp playwright:/app/debug ./debug-copy
-# then locally
-scp <droplet>:<app-dir>/debug-copy/<artifact>* .
-npx playwright show-trace <artifact>-trace.zip      # step through the session
+# on the VPS (app dir: /home/oby/campbuddy)
+cd ~/campbuddy
+sudo cp data/debug/<artifact>* ~/ && sudo chown oby:oby ~/<artifact>*
+
+# on your laptop
+scp 'oby@<vps>:~/<artifact>*' /tmp/campbuddy-debug/
+npx playwright show-trace /tmp/campbuddy-debug/<artifact>-trace.zip   # step through the session
+
+# back on the VPS
+rm ~/<artifact>*
 ```
 
-To turn on video and trace for one debugging window:
+Delete the local copies when you're done: the video and facts file show the
+account email.
+
+To turn on video and trace for one debugging window, and only briefly: on the
+1-vCPU VPS, video roughly doubled the sidecar's CPU use and pushed one sign-in
+to ~245s of the app's 260s budget (scan 25, Dec 1). Prefer `trace` alone,
+and add `video` only when you need to watch the whole session:
 
 ```bash
-echo 'PLAYWRIGHT_DEBUG_ARTIFACTS=video,trace' >> .env
+echo 'PLAYWRIGHT_DEBUG_ARTIFACTS=trace' >> .env   # or video,trace
 docker compose up -d playwright
 # ... run the attempt, fetch the files ...
 sed -i '/^PLAYWRIGHT_DEBUG_ARTIFACTS=/d' .env && docker compose up -d playwright
