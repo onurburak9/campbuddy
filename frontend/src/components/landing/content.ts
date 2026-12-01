@@ -2,7 +2,7 @@
 
 export const COMPANY = {
   name: "Maite",
-  email: "hello@maite.dev",
+  email: "campbuddy@maite.dev",
 };
 
 export const HERO = {
