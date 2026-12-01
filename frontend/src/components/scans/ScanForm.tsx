@@ -9,7 +9,9 @@ import { Toggle } from "../ui/Toggle";
 import { PROVIDERS } from "../../types";
 import { search } from "../../api/search";
 import { CURATED_RECREATION_AREA_IDS } from "../../lib/curatedPlaces";
-import type { RecreationAreaResult, CampgroundResult } from "../../api/search";
+import type { RecreationAreaResult, CampgroundResult, CampsiteResult } from "../../api/search";
+import { effectiveCoverage } from "../../lib/coverage";
+import { AreaCoverageList, CoverageTotal, SkippedCampgrounds, useAreaCoverage } from "./CoverageSummary";
 import type { ScanFormState, SelectedItem, Setter } from "./useScanFormState";
 import { formatInterval } from "../../lib/format";
 
@@ -69,6 +71,26 @@ export function ProviderSitesFields({ state, set }: { state: ScanFormState; set:
   const recAreaIds = resolvedRecAreaIds.map((i) => i.id);
   const campgroundIds = resolvedCampgroundIds.map((i) => i.id);
 
+  const areaCoverage = useAreaCoverage(recAreaIds);
+  const coverage = effectiveCoverage(
+    {
+      recAreaIds,
+      campgroundIds,
+      // Picked campsites carry campground_id once they come from search/resolve;
+      // "ID n" placeholders don't yet, and stay unknown until resolved.
+      campsites: resolvedCampsiteIds.map((i) => ({
+        id: i.id,
+        campgroundId: (i as Partial<CampsiteResult>).campground_id ?? null,
+      })),
+    },
+    areaCoverage.byArea,
+  );
+  const campgroundNames = new Map(resolvedCampgroundIds.map((i) => [i.id, i.name]));
+  const skippedCampgroundNames = coverage.skippedCampgroundIds.map((id) => campgroundNames.get(id) ?? `#${id}`);
+  const narrowsBroaderLevel =
+    (coverage.level === "campground" && campgroundIds.length > 0 && recAreaIds.length > 0) ||
+    (coverage.level === "campsite" && (recAreaIds.length > 0 || campgroundIds.length > 0));
+
   return (
     <div className="space-y-4">
       <Input label="Scan name (optional)" value={state.name}
@@ -88,6 +110,13 @@ export function ProviderSitesFields({ state, set }: { state: ScanFormState; set:
         idHint="Find this in the recreation.gov URL, e.g. https://www.recreation.gov/gateways/1076 → ID is 1076"
         suggestions={curatedRecAreas}
       />
+      <AreaCoverageList
+        areas={resolvedRecAreaIds}
+        coverage={coverage}
+        campgroundNames={campgroundNames}
+        isLoading={areaCoverage.isLoading}
+        isError={areaCoverage.isError}
+      />
       <div data-tour="narrow-campground-campsite" className="space-y-4">
         <SearchSelect
           label="Campgrounds (optional)"
@@ -96,9 +125,10 @@ export function ProviderSitesFields({ state, set }: { state: ScanFormState; set:
           search={(q) => search.campgrounds(q, recAreaIds.length ? recAreaIds : null)}
           renderResult={(item) => <CampgroundResultRow item={item} />}
           placeholder="Search by name"
-          hint={recAreaIds.length ? "A Recreation Area is selected above, so this lists all its campgrounds — typing here doesn't filter them yet." : undefined}
+          hint={recAreaIds.length ? "Picking campgrounds narrows the scan to only those. This lists every campground in the areas above; typing doesn't filter it yet." : undefined}
           idHint="Find this in the recreation.gov URL, e.g. https://www.recreation.gov/camping/campgrounds/274314 → ID is 274314"
         />
+        <SkippedCampgrounds names={skippedCampgroundNames} />
         <SearchSelect
           label="Campsites (optional)"
           selected={resolvedCampsiteIds}
@@ -108,6 +138,7 @@ export function ProviderSitesFields({ state, set }: { state: ScanFormState; set:
           placeholder={campgroundIds.length ? "Search by site name" : "Select a campground first"}
           idHint="Find this in the recreation.gov URL, e.g. https://www.recreation.gov/camping/campsites/105081 → ID is 105081"
         />
+        <CoverageTotal coverage={coverage} showRule={narrowsBroaderLevel} />
       </div>
     </div>
   );

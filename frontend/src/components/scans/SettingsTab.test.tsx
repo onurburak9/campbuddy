@@ -13,6 +13,12 @@ vi.mock("../../contexts/AuthContext", () => ({
 import type { Scan } from "../../types";
 import { SettingsTab } from "./SettingsTab";
 
+// Recreation Area coverage (GET /search/recreation-areas/coverage) is fetched
+// by the scan form and Configuration card; these tests don't exercise it.
+beforeEach(() => {
+  server.use(http.get("/api/v1/search/recreation-areas/coverage", () => HttpResponse.json([])));
+});
+
 const scan: Scan = {
   id: 7, user_id: 1, provider: "RecreationDotGov", name: "Yosemite", status: "active",
   polling_interval: 300, rec_area_ids: [2991], campground_ids: null, campsite_ids: null,
