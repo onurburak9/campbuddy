@@ -21,7 +21,7 @@ export function LoginForm() {
     setBusy(true);
     try {
       await login(email, password);
-      navigate(loginRedirectTarget(location.state), { replace: true });
+      navigate(loginRedirectTarget(location), { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setError("Invalid email or password");
       else setError(err instanceof Error ? err.message : "Something went wrong");

@@ -7,10 +7,10 @@ import { loginRedirectTarget } from "../../lib/loginRedirect";
 
 export function LoginPage() {
   const { isAuthenticated, isLoading } = useAuth();
-  const { state } = useLocation();
+  const location = useLocation();
   if (isLoading) return <div className="flex h-screen items-center justify-center"><Spinner /></div>;
   // Same target as LoginForm, so whichever navigation wins after sign-in lands in the same place.
-  if (isAuthenticated) return <Navigate to={loginRedirectTarget(state)} replace />;
+  if (isAuthenticated) return <Navigate to={loginRedirectTarget(location)} replace />;
   return (
     <AuthLayout>
       <LoginForm />
