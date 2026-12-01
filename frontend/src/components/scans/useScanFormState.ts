@@ -76,8 +76,11 @@ export function useScanFormState(scan?: Scan) {
   });
 
   const toScanUpdatePayload = (): ScanUpdatePayload => {
-    const { provider: _omit, ...rest } = toScanCreatePayload();
-    return rest;
+    const { provider: _omit, auto_book, ...rest } = toScanCreatePayload();
+    // Only send auto_book when the user changed it. Echoing a stale cached
+    // value (e.g. after clearing the Recreation.gov login turned it off
+    // server-side) would otherwise fail the whole save.
+    return auto_book === (scan?.auto_book ?? false) ? rest : { ...rest, auto_book };
   };
 
   return { state, set, toScanCreatePayload, toScanUpdatePayload };

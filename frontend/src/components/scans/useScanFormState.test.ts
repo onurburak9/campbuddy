@@ -23,11 +23,11 @@ describe("useScanFormState", () => {
     expect(result.current.toScanCreatePayload().auto_book).toBe(false);
   });
 
-  it("pre-fills autoBook from an existing scan and sends it on update", () => {
+  it("pre-fills autoBook from an existing scan and sends auto_book on update only when changed", () => {
     const scan = { auto_book: true } as unknown as Scan;
     const { result } = renderHook(() => useScanFormState(scan));
     expect(result.current.state.autoBook).toBe(true);
-    expect(result.current.toScanUpdatePayload().auto_book).toBe(true);
+    expect(result.current.toScanUpdatePayload()).not.toHaveProperty("auto_book");
     act(() => result.current.set("autoBook", false));
     expect(result.current.toScanUpdatePayload().auto_book).toBe(false);
   });
