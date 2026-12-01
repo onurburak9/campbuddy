@@ -6,6 +6,7 @@ import { MobileTopBar } from "../layout/MobileTopBar";
 import { Tabs } from "../ui/Tabs";
 import { AdminUsersTab } from "./AdminUsersTab";
 import { AdminScansTab } from "./AdminScansTab";
+import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 const TABS = [
   { id: "users", label: "Users" },
@@ -18,12 +19,12 @@ export function AdminPage() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("users");
 
-  if (user && !user.is_admin) return <Navigate to="/" replace />;
+  if (user && !user.is_admin) return <Navigate to={DASHBOARD_PATH} replace />;
 
   return (
     <div className="flex h-screen overflow-hidden bg-page">
       <IconSidebar
-        onOpenScans={() => navigate("/")}
+        onOpenScans={() => navigate(DASHBOARD_PATH)}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />

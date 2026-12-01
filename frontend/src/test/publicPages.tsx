@@ -1,22 +1,20 @@
 import { http, HttpResponse } from "msw";
 import { render, screen, within } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { server } from "./server";
 import { AuthProvider } from "../contexts/AuthContext";
 import { ModeProvider } from "../contexts/ModeContext";
-import { HomeRoute } from "../components/auth/HomeRoute";
-import { LoginPage } from "../components/auth/LoginPage";
-import { RegisterPage } from "../components/auth/RegisterPage";
-import { ForgotPasswordPage } from "../components/auth/ForgotPasswordPage";
-import { ResetPasswordPage } from "../components/auth/ResetPasswordPage";
-import { PrivacyPage } from "../components/landing/PrivacyPage";
-import { DesignPage } from "../components/design/DesignPage";
+import { AppRoutes } from "../App";
 
 /**
- * Helpers for tests of the public pages' top bar and footer. Files that render
- * "/" signed out get the landing page, so they should mock its 3D scene:
- * vi.mock("../landing/scene/CampsiteScene", ...) as LandingPage.test does.
+ * Helpers for tests of routing and of the public pages' top bar and footer.
+ * They mount the app's real routes, with the site-wide mode. Test files that use them should mock the
+ * dashboard and the landing page's 3D scene at the top of the file, where
+ * vi.mock hoists (it doesn't from a helper like this one):
+ *
+ *   vi.mock("<path>/components/layout/DashboardLayout", () => ({ DashboardLayout: () => <div>dashboard</div> }));
+ *   vi.mock("<path>/components/landing/scene/CampsiteScene", () => ({ default: () => null }));
  */
 
 /** Answers the session check as the API would for a signed-in or signed-out visitor. */
@@ -30,23 +28,31 @@ export function mockSession(signedIn: boolean) {
   );
 }
 
-/** The public routes as App.tsx wires them (mode included), with a stand-in for the dashboard at "/". */
-export function renderPublicPage(path: string) {
+/** Shows where a redirect to /login came from, so tests can check sign-in returns there. */
+function LoginProbe() {
+  const { state } = useLocation();
+  return <div>login page from={(state as { from?: string } | null)?.from ?? "none"}</div>;
+}
+
+/**
+ * Mounts the app's routes at `path`. With `probeLogin`, /login is replaced by
+ * a probe that shows where the visitor was sent from.
+ */
+export function renderApp(path: string, { probeLogin = false }: { probeLogin?: boolean } = {}) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
         <ModeProvider>
           <MemoryRouter initialEntries={[path]}>
-            <Routes>
-              <Route path="/" element={<HomeRoute><div>dashboard</div></HomeRoute>} />
-              <Route path="/login" element={<LoginPage />} />
-              <Route path="/register" element={<RegisterPage />} />
-              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-              <Route path="/reset-password" element={<ResetPasswordPage />} />
-              <Route path="/privacy" element={<PrivacyPage />} />
-              <Route path="/design" element={<DesignPage />} />
-            </Routes>
+            {probeLogin ? (
+              <Routes>
+                <Route path="/login" element={<LoginProbe />} />
+                <Route path="*" element={<AppRoutes />} />
+              </Routes>
+            ) : (
+              <AppRoutes />
+            )}
           </MemoryRouter>
         </ModeProvider>
       </AuthProvider>

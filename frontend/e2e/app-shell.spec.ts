@@ -54,7 +54,7 @@ test.describe("on a phone", () => {
     test(`the top bar and the scan list are distinct by ${mode}`, async ({ page }) => {
       await mockApi(page, undefined, { scans: SCANS });
       await page.emulateMedia({ colorScheme: mode === "night" ? "dark" : "light" });
-      await page.goto("/");
+      await page.goto("/dashboard");
 
       const topBar = page.locator("header", { has: page.getByRole("button", { name: "Open menu" }) });
       await expect(topBar).toHaveCSS("background-color", ZONES[mode].rail);

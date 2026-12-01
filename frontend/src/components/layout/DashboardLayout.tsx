@@ -7,7 +7,7 @@ import { ScanDetailPanel } from "../scans/ScanDetailPanel";
 import { ScanNotFound } from "../scans/ScanNotFound";
 import { WelcomePanel } from "../scans/WelcomePanel";
 import { ScanWizardPanel } from "../wizard/ScanWizardPanel";
-import { NEW_SCAN_PATH, SCAN_PATH_PATTERN, parseScanId, scanPath } from "../../lib/scanRoutes";
+import { DASHBOARD_PATH, NEW_SCAN_PATH, SCAN_PATH_PATTERN, parseScanId, scanPath } from "../../lib/scanRoutes";
 import { cn } from "../../lib/cn";
 
 export function DashboardLayout() {
@@ -25,7 +25,7 @@ export function DashboardLayout() {
   // Opening a scan or the wizard pushes a history entry, so browser back returns to the list.
   const selectScan = (id: number) => { if (id !== selectedScanId) navigate(scanPath(id)); };
   const openWizard = () => navigate(NEW_SCAN_PATH);
-  const back = () => navigate("/");
+  const back = () => navigate(DASHBOARD_PATH);
 
   return (
     <div className="flex h-screen overflow-hidden bg-page">
@@ -58,7 +58,7 @@ export function DashboardLayout() {
             ) : onScanRoute ? (
               selectedScanId != null ? (
                 // Replace on delete, so back doesn't land on the deleted scan.
-                <ScanDetailPanel scanId={selectedScanId} onDeleted={() => navigate("/", { replace: true })} />
+                <ScanDetailPanel scanId={selectedScanId} onDeleted={() => navigate(DASHBOARD_PATH, { replace: true })} />
               ) : (
                 <ScanNotFound />
               )

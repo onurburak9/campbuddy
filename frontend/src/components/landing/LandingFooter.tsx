@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { COMPANY, FOOTER } from "./content";
 import { TentGlyph } from "../ui/icons";
 import { useVisitor } from "./visitor";
+import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 export function LandingFooter() {
   const visitor = useVisitor();
@@ -20,7 +21,7 @@ export function LandingFooter() {
           <Link to="/privacy" className="hover:underline">Privacy</Link>
           <Link to="/design" className="hover:underline">Design</Link>
           {visitor === "signed-out" && <Link to="/login" className="hover:underline">Log in</Link>}
-          {visitor === "signed-in" && <Link to="/" className="hover:underline">Dashboard</Link>}
+          {visitor === "signed-in" && <Link to={DASHBOARD_PATH} className="hover:underline">Dashboard</Link>}
           <span>© {new Date().getFullYear()} {COMPANY.name}</span>
         </nav>
       </div>

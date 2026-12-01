@@ -20,14 +20,14 @@ describe("RegisterForm", () => {
     navigate.mockClear();
   });
 
-  it("registers and navigates home on success", async () => {
+  it("registers and opens the dashboard on success", async () => {
     register.mockResolvedValueOnce(undefined);
     render(<MemoryRouter><RegisterForm /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText(/^email/i), "a@b.c");
     await userEvent.type(screen.getByLabelText(/^password/i), "longenough");
     await userEvent.type(screen.getByLabelText(/confirm password/i), "longenough");
     await userEvent.click(screen.getByRole("button", { name: /create account/i }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
   });
 
   it("shows an error when passwords don't match, without calling register", async () => {

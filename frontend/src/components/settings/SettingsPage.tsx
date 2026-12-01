@@ -4,6 +4,7 @@ import { IconSidebar } from "../layout/IconSidebar";
 import { MobileTopBar } from "../layout/MobileTopBar";
 import { ProfileForm } from "./ProfileForm";
 import { LookSetting } from "./LookSetting";
+import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -11,7 +12,7 @@ export function SettingsPage() {
   return (
     <div className="flex h-screen overflow-hidden bg-page">
       <IconSidebar
-        onOpenScans={() => navigate("/")}
+        onOpenScans={() => navigate(DASHBOARD_PATH)}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />

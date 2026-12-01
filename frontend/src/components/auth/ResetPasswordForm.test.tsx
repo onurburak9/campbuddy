@@ -21,13 +21,13 @@ describe("ResetPasswordForm", () => {
     navigate.mockClear();
   });
 
-  it("resets the password and navigates home on success", async () => {
+  it("resets the password and opens the dashboard on success", async () => {
     resetPassword.mockResolvedValueOnce(undefined);
     render(<MemoryRouter><ResetPasswordForm /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText(/^new password/i), "longenough");
     await userEvent.type(screen.getByLabelText(/confirm password/i), "longenough");
     await userEvent.click(screen.getByRole("button", { name: /save password/i }));
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/"));
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith("/dashboard"));
     expect(resetPassword).toHaveBeenCalledWith("abc123", "longenough");
   });
 

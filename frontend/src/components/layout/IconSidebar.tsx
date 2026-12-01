@@ -5,6 +5,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { cn } from "../../lib/cn";
 import { FeedbackWidget } from "../feedback/FeedbackWidget";
 import { DoorIcon, GaugeIcon, MoonIcon, ShieldIcon, SlidersIcon, SunIcon, TentGlyph } from "../ui/icons";
+import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 const FOCUSABLE_SELECTOR = 'a[href]:not([tabindex="-1"]), button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -107,7 +108,7 @@ export function IconSidebar({ onOpenScans, open = false, onClose }: {
 
   const closeDrawer = () => onClose?.();
   const goHome = () => { onOpenScans?.(); closeDrawer(); };
-  const onScans = pathname === "/" || pathname.startsWith("/scans/");
+  const onScans = pathname === DASHBOARD_PATH || pathname.startsWith("/scans/");
   const nextMode = mode === "night" ? "day" : "night";
 
   return (
@@ -130,11 +131,11 @@ export function IconSidebar({ onOpenScans, open = false, onClose }: {
       >
         <div className="flex flex-col items-center gap-2">
           {/* A shortcut home for the pointer. Keyboards and screen readers have the Scans link right below. */}
-          <Link to="/" tabIndex={-1} aria-hidden onClick={goHome}
+          <Link to={DASHBOARD_PATH} tabIndex={-1} aria-hidden onClick={goHome}
             className="mb-2 flex h-10 w-10 items-center justify-center text-rail-ink-on">
             <TentGlyph className="h-6 w-6" />
           </Link>
-          <Link to="/" onClick={goHome} aria-label="Scans" title="Scans"
+          <Link to={DASHBOARD_PATH} onClick={goHome} aria-label="Scans" title="Scans"
             className={cn(railItem, railItemState(onScans))}>
             <GaugeIcon className={railIcon} />
           </Link>
