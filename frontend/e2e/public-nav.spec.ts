@@ -34,6 +34,15 @@ test("signed in, the landing page stays reachable and Dashboard opens the app", 
   await expect(page.locator('[data-tour="new-scan-button"]')).toBeVisible();
 });
 
+test("signed in, the landing page's orange button opens the dashboard", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Start watching, free" })).toHaveCount(0);
+  await page.locator("#top").getByRole("link", { name: "Open your dashboard" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.locator('[data-tour="new-scan-button"]')).toBeVisible();
+});
+
 test("signed out, /dashboard asks you to log in and then opens it", async ({ page }) => {
   await mockApi(page, undefined, { signedOut: true });
   await page.goto("/dashboard");

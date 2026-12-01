@@ -1,6 +1,6 @@
 import { Suspense, lazy } from "react";
-import { Link } from "react-router-dom";
 import { HERO } from "./content";
+import { PrimaryCta } from "./PrimaryCta";
 
 // three.js lands in its own chunk; the text and buttons paint without it.
 const CampsiteScene = lazy(() => import("./scene/CampsiteScene"));
@@ -39,9 +39,7 @@ export function Hero({ night }: { night: boolean }) {
           <Headline night={night} />
           <p className="lp-soft mb-[18px] max-w-[400px] text-[15.5px] leading-[1.45] md:mb-[26px] md:text-lg">{HERO.sentence}</p>
           <div className="pointer-events-auto flex flex-wrap gap-3">
-            <Link to="/register" className="lp-btn-primary rounded-full px-[22px] py-[13px] text-[15px] font-bold">
-              {HERO.primaryCta}
-            </Link>
+            <PrimaryCta label={HERO.primaryCta} />
             <a href="#how-it-works" className="lp-chip rounded-full px-[22px] py-[13px] text-[15px] font-bold">
               {HERO.secondaryCta}
             </a>
