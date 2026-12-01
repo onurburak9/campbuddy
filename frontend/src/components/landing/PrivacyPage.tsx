@@ -8,7 +8,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
     body: [
       "Your account email and a hashed password.",
       "The scans you create: parks, campgrounds, dates, equipment and notification preferences.",
-      "Optionally, your Recreation.gov login — only if you turn on auto-hold — and your Telegram chat ID if you connect Telegram.",
+      "Optionally, your Recreation.gov login — only if you add it for auto-hold — and your Telegram chat ID if you connect Telegram.",
       "Scan history: when we checked, what we found, and what we added to your cart.",
     ],
   },
