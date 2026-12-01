@@ -12,9 +12,11 @@ from sqlalchemy import (
     Integer,
     Index,
     String,
+    func,
+    select,
     text,
 )
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy.orm import DeclarativeBase, Mapped, column_property, mapped_column, relationship
 from sqlalchemy.types import TypeDecorator
 
 
@@ -167,6 +169,19 @@ class ScanRun(Base):
 
     scan: Mapped["Scan"] = relationship(back_populates="runs")
     results: Mapped[list["ScanResult"]] = relationship(back_populates="run")
+
+
+# When the scan last checked for sites: the start of its newest run, or None
+# before the first run. Computed from scan_runs (no column, no migration) and
+# deferred so the scheduler's scan queries don't pay for it; list_scans
+# undefers it to load every scan's value in the same query.
+Scan.last_run_at = column_property(
+    select(func.max(ScanRun.started_at))
+    .where(ScanRun.scan_id == Scan.id)
+    .correlate_except(ScanRun)
+    .scalar_subquery(),
+    deferred=True,
+)
 
 
 class ScanResult(Base):

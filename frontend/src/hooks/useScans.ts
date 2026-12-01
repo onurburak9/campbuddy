@@ -4,7 +4,8 @@ import { queryKeys } from "./queryKeys";
 import type { ScanCreatePayload, ScanUpdatePayload } from "../types";
 
 export function useScans() {
-  return useQuery({ queryKey: queryKeys.scans, queryFn: scans.list });
+  // Refetched each minute so the list's "checked N min ago" picks up new runs.
+  return useQuery({ queryKey: queryKeys.scans, queryFn: scans.list, refetchInterval: 60_000 });
 }
 
 export function useScan(id: number | null) {

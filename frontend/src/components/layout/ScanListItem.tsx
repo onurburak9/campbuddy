@@ -1,6 +1,8 @@
 import { cn } from "../../lib/cn";
 import { StatusDot } from "../ui/StatusDot";
 import { describeSearchShort } from "../../lib/describeSearch";
+import { relativeTime } from "../../lib/format";
+import { useNow } from "../../hooks/useNow";
 import type { Scan, ScanStatus } from "../../types";
 
 export function scanTitle(scan: Scan): string {
@@ -21,8 +23,13 @@ const IDLE_WORD: Partial<Record<ScanStatus, string>> = { paused: "paused", compl
 export function ScanListItem({ scan, selected, onClick }: {
   scan: Scan; selected: boolean; onClick: () => void;
 }) {
+  const now = useNow(30_000);
   const summary = describeSearchShort(scan.search_windows, scan.nights, scan.weekends_only);
   const meta = [summary, IDLE_WORD[scan.status]].filter(Boolean).join(" · ");
+  // Only a watching scan says when it last looked; an idle one says why it isn't.
+  const checked = scan.status === "active" && scan.last_run_at
+    ? `checked ${relativeTime(scan.last_run_at, now)}`
+    : null;
   return (
     <button
       onClick={onClick}
@@ -37,7 +44,13 @@ export function ScanListItem({ scan, selected, onClick }: {
         <StatusDot tone={scanStatusTone(scan.status)} />
         <span className="truncate text-[15px] font-bold text-ink">{scanTitle(scan)}</span>
       </span>
-      {meta && <span className="text-[12.5px] leading-snug text-soft">{meta}</span>}
+      {(meta || checked) && (
+        <span className="text-[12.5px] leading-snug text-soft">
+          {meta}
+          {meta && checked && " · "}
+          {checked && <span className="whitespace-nowrap font-code">{checked}</span>}
+        </span>
+      )}
     </button>
   );
 }

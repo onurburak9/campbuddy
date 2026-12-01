@@ -12,7 +12,7 @@ const scan = {
   polling_interval: 300, rec_area_ids: [2991], campground_ids: null, campsite_ids: null,
   search_windows: [{ start_date: "2026-07-01", end_date: "2026-07-03", expired: false }], nights: 2,
   days_of_week: null, weekends_only: false, equipment_types: null, notify_via_email: true,
-  notify_via_telegram: false, notify_on_new_only: true, auto_book: false, created_at: "2026-06-01T00:00:00Z",
+  notify_via_telegram: false, notify_on_new_only: true, auto_book: false, created_at: "2026-06-01T00:00:00Z", last_run_at: null,
 } as const satisfies Scan;
 
 const scanWithCampgrounds = {
@@ -20,7 +20,7 @@ const scanWithCampgrounds = {
   polling_interval: 600, rec_area_ids: null, campground_ids: [232447], campsite_ids: null,
   search_windows: [{ start_date: "2026-07-01", end_date: "2026-07-03", expired: false }], nights: 2,
   days_of_week: null, weekends_only: false, equipment_types: null, notify_via_email: true,
-  notify_via_telegram: false, notify_on_new_only: false, auto_book: false, created_at: "2026-06-01T00:00:00Z",
+  notify_via_telegram: false, notify_on_new_only: false, auto_book: false, created_at: "2026-06-01T00:00:00Z", last_run_at: null,
 } as const satisfies Scan;
 
 function wrap(ui: React.ReactNode) {

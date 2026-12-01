@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 from typing import Optional
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, undefer
 from db.models import Scan, ScanStatus, User
 from core.services.exceptions import NotFound, Forbidden, LimitExceeded, InvalidState, ValidationFailed
 
@@ -46,6 +46,7 @@ def _require_nights_fit_windows(nights: int, windows: list) -> None:
 def list_scans(db, user_id: int) -> list:
     return (
         db.query(Scan)
+        .options(undefer(Scan.last_run_at))
         .filter(Scan.user_id == user_id, Scan.deleted_at.is_(None))
         .order_by(Scan.created_at.desc())
         .all()

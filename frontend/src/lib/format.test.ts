@@ -9,6 +9,9 @@ describe("format", () => {
   it("relativeTime renders minutes ago", () => {
     expect(relativeTime("2026-06-24T11:57:00Z")).toMatch(/3 min/);
   });
+  it("relativeTime measures from a given now", () => {
+    expect(relativeTime("2026-06-24T11:57:00Z", new Date("2026-06-24T12:10:00Z").getTime())).toBe("13 min ago");
+  });
   it("dateTime renders a month-day fragment", () => {
     expect(dateTime("2026-06-24T17:03:00Z")).toMatch(/[A-Z][a-z]{2} \d{1,2}/);
   });

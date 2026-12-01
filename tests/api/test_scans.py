@@ -475,3 +475,52 @@ def test_get_daily_stats_returns_404_for_missing_scan(auth_client):
     client, _ = auth_client
     resp = client.get("/api/v1/scans/9999/stats/daily")
     assert resp.status_code == 404
+
+
+def _add_runs(scan_id, *started_ats):
+    from db.models import ScanRun, ScanOutcome
+    with get_db(api_db.get_factory()) as db:
+        db.add_all([
+            ScanRun(scan_id=scan_id, started_at=t, finished_at=t, outcome=ScanOutcome.no_results)
+            for t in started_ats
+        ])
+
+
+def test_scan_without_runs_has_null_last_run_at(auth_client):
+    client, info = auth_client
+    _make_scan(info["id"])
+    resp = client.get("/api/v1/scans")
+    assert resp.json()[0]["last_run_at"] is None
+
+
+def test_list_scans_reports_each_scans_newest_run(auth_client):
+    from datetime import datetime, timedelta, timezone
+    client, info = auth_client
+    now = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    first = _make_scan(info["id"])
+    second = _make_scan(info["id"])
+    # Newest run inserted in the middle, and the two scans' runs interleave.
+    _add_runs(first, now - timedelta(hours=2), now, now - timedelta(hours=1))
+    _add_runs(second, now - timedelta(minutes=30))
+
+    by_id = {s["id"]: s for s in client.get("/api/v1/scans").json()}
+
+    assert by_id[first]["last_run_at"] == "2026-11-30T12:00:00+00:00"
+    assert by_id[second]["last_run_at"] == "2026-11-30T11:30:00+00:00"
+
+
+def test_single_scan_endpoints_include_last_run_at(auth_client):
+    from datetime import datetime, timezone
+    client, _ = auth_client
+    created = client.post("/api/v1/scans", json={"search_windows": WINDOWS})
+    assert created.status_code == 201
+    assert created.json()["last_run_at"] is None
+
+    scan_id = created.json()["id"]
+    _add_runs(scan_id, datetime(2026, 11, 30, 9, 15, tzinfo=timezone.utc))
+
+    expected = "2026-11-30T09:15:00+00:00"
+    assert client.get(f"/api/v1/scans/{scan_id}").json()["last_run_at"] == expected
+    assert client.patch(f"/api/v1/scans/{scan_id}", json={"nights": 2}).json()["last_run_at"] == expected
+    assert client.post(f"/api/v1/scans/{scan_id}/pause").json()["last_run_at"] == expected
+    assert client.post(f"/api/v1/scans/{scan_id}/resume").json()["last_run_at"] == expected

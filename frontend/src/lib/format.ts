@@ -1,6 +1,6 @@
-export function relativeTime(iso: string): string {
+export function relativeTime(iso: string, now: number = Date.now()): string {
   const then = new Date(iso).getTime();
-  const diffSec = Math.round((Date.now() - then) / 1000);
+  const diffSec = Math.round((now - then) / 1000);
   if (diffSec < 45) return "just now";
   const mins = Math.round(diffSec / 60);
   if (mins < 60) return `${mins} min ago`;
