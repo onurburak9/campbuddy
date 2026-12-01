@@ -47,7 +47,7 @@ export function ScanDetailPanel({ scanId, onDeleted }: { scanId: number; onDelet
       </div>
       <div className="flex-1 overflow-y-auto px-4 pb-8 pt-4 md:px-7" key={scan.id}>
         {activeTab === "overview" && <OverviewTab scan={scan} showCart={showCart} />}
-        {activeTab === "results" && <ResultsTab scanId={scan.id} />}
+        {activeTab === "results" && <ResultsTab scanId={scan.id} showCart={showCart} />}
         {activeTab === "runs" && <RunHistoryTab scanId={scan.id} />}
         {activeTab === "settings" && <SettingsTab scan={scan} />}
       </div>

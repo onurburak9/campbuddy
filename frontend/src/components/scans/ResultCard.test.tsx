@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { ResultCard } from "./ResultCard";
 import type { ScanResult } from "../../types";
@@ -24,91 +24,79 @@ const base: ScanResult = {
   notified: true,
 };
 
-describe("ResultCard", () => {
-  it("renders site name, facility name, campsite type, and date range", () => {
-    render(<ResultCard result={base} />);
-    expect(screen.getByText("Hawk Hollow")).toBeInTheDocument();
-    expect(screen.getByText("Sunset Campground")).toBeInTheDocument();
-    // campsite_type appears in the date-range / type line
-    expect(screen.getByText(/TENT/)).toBeInTheDocument();
-    // date range text (locale-formatted) — just check both dates are represented
-    expect(screen.getByText(/Aug/)).toBeInTheDocument();
-  });
+beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }).setSystemTime(new Date("2026-06-02T12:00:00Z")));
+afterEach(() => vi.useRealTimers());
 
-  it("renders campsite_id with # prefix", () => {
-    render(<ResultCard result={base} />);
+const render1 = (overrides: Partial<ScanResult> = {}, showCart = false) =>
+  render(<ResultCard result={{ ...base, ...overrides }} showCart={showCart} />);
+
+describe("ResultCard", () => {
+  it("names the site, the campground, the dates, the nights and the type", () => {
+    render1();
+    expect(screen.getByText("Hawk Hollow")).toBeInTheDocument();
+    const row = screen.getByTestId("result-row");
+    expect(row).toHaveTextContent(/Sunset Campground · Aug 1 – Aug 3 · 2 nights · Tent/);
     expect(screen.getByText("#A1")).toBeInTheDocument();
   });
 
-  it("renders 'First seen' text and the scan_run_id", () => {
-    render(<ResultCard result={base} />);
-    expect(screen.getByText(/first seen/i)).toBeInTheDocument();
-    expect(screen.getByText(/run #42/i)).toBeInTheDocument();
-  });
-
-  it("shows 'In cart' badge when cart_added is true", () => {
-    render(<ResultCard result={base} />);
-    expect(screen.getByText("In cart")).toBeInTheDocument();
-    expect(screen.queryByText("Not in cart")).not.toBeInTheDocument();
-  });
-
-  it("explains why the cart-add failed when a reason was recorded", () => {
-    render(<ResultCard result={{ ...base, cart_added: false, cart_error: "Add to Cart is disabled for these dates" }} />);
-    expect(screen.getByTitle("Add to Cart is disabled for these dates")).toBeInTheDocument();
-  });
-
-  it("does not claim a reason when the cart-add was never attempted", () => {
-    render(<ResultCard result={{ ...base, cart_added: false, cart_error: null }} />);
-    expect(screen.getByText("Not in cart")).toBeInTheDocument();
-    expect(screen.queryByTitle(/disabled/)).not.toBeInTheDocument();
-  });
-
-  it("shows 'Not in cart' badge when cart_added is false", () => {
-    render(<ResultCard result={{ ...base, cart_added: false }} />);
-    expect(screen.getByText("Not in cart")).toBeInTheDocument();
-    expect(screen.queryByText("In cart")).not.toBeInTheDocument();
-  });
-
-  it("shows Notified badge when notified is true", () => {
-    render(<ResultCard result={base} />);
-    expect(screen.getByText("Notified")).toBeInTheDocument();
-  });
-
-  it("does not show Notified badge when notified is false", () => {
-    render(<ResultCard result={{ ...base, notified: false }} />);
-    expect(screen.queryByText("Notified")).not.toBeInTheDocument();
-  });
-
-  it("renders the 'Book →' link with correct href, target, and rel", () => {
-    render(<ResultCard result={base} />);
-    const link = screen.getByRole("link", { name: /book/i });
+  it("gives an open site the booking link", () => {
+    render1();
+    expect(screen.getByText("Open now")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Book on Recreation.gov →" });
     expect(link).toHaveAttribute("href", "https://www.recreation.gov/camping/campsites/A1");
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
-  it("shows 'Available' badge with good tone and md size when is_available is true", () => {
-    render(<ResultCard result={base} />);
-    const badge = screen.getByText("Available");
-    expect(badge).toBeInTheDocument();
-    expect(badge.className).toMatch(/bg-good-bg/);
-    expect(badge.className).toMatch(/text-sm/);
-    expect(badge.className).toMatch(/font-\[650\]/);
-    expect(screen.queryByText("Gone")).not.toBeInTheDocument();
+  it("says when an open site was first seen and that you were notified", () => {
+    render1();
+    expect(screen.getByTestId("result-row")).toHaveTextContent(/first seen 1 day ago · notified/);
   });
 
-  it("shows 'Gone' badge with muted tone and md size when is_available is false", () => {
-    render(<ResultCard result={{ ...base, is_available: false }} />);
-    const badge = screen.getByText("Gone");
-    expect(badge).toBeInTheDocument();
-    expect(badge.className).toMatch(/bg-muted-bg/);
-    expect(badge.className).toMatch(/text-sm/);
-    expect(badge.className).toMatch(/font-\[650\]/);
-    expect(screen.queryByText("Available")).not.toBeInTheDocument();
+  it("leaves 'notified' out when no alert went out", () => {
+    render1({ notified: false });
+    expect(screen.getByTestId("result-row")).not.toHaveTextContent(/notified/);
   });
 
-  it("renders 'last seen' text", () => {
-    render(<ResultCard result={base} />);
-    expect(screen.getByText(/last seen/i)).toBeInTheDocument();
+  it("fades a gone site, with how long it was open and no booking link", () => {
+    render1({ is_available: false, first_seen_at: "2026-06-01T10:00:00Z", last_seen_at: "2026-06-01T10:18:00Z" });
+    expect(screen.getByText("Gone")).toBeInTheDocument();
+    expect(screen.getByText("Someone else booked it")).toBeInTheDocument();
+    expect(screen.queryByRole("link")).toBeNull();
+    expect(screen.getByTestId("result-row")).toHaveTextContent(/open for 18 min · last seen 1 day ago/);
+    expect(screen.getByTestId("result-row").className).toContain("opacity-55");
+  });
+
+  it("says 'briefly' for a site seen open only once", () => {
+    render1({ is_available: false, last_seen_at: base.first_seen_at });
+    expect(screen.getByTestId("result-row")).toHaveTextContent(/open for briefly/);
+  });
+
+  it("never mentions the cart without auto-hold", () => {
+    for (const cart of [{ cart_added: true }, { cart_added: false, cart_error: "disabled" }, { cart_added: false }]) {
+      const { container, unmount } = render1(cart);
+      expect(container.textContent).not.toMatch(/cart/i);
+      unmount();
+    }
+  });
+
+  describe("for an admin with auto-hold", () => {
+    it("shows 'In cart'", () => {
+      render1({ cart_added: true }, true);
+      expect(screen.getByText("In cart")).toBeInTheDocument();
+      expect(screen.queryByText("Not in cart")).toBeNull();
+    });
+
+    it("explains why the cart-add failed when a reason was recorded", () => {
+      render1({ cart_added: false, cart_error: "Add to Cart is disabled for these dates" }, true);
+      expect(screen.getByText("Cart failed")).toBeInTheDocument();
+      expect(screen.getByTitle("Add to Cart is disabled for these dates")).toBeInTheDocument();
+    });
+
+    it("says 'Not in cart' when it was never attempted", () => {
+      render1({ cart_added: false, cart_error: null }, true);
+      expect(screen.getByText("Not in cart")).toBeInTheDocument();
+      expect(screen.queryByTitle(/disabled/)).toBeNull();
+    });
   });
 });

@@ -8,7 +8,7 @@ function counts(results: ScanResult[]) {
   return { available, gone: results.length - available };
 }
 
-export function GroupedResultsView({ results }: { results: ScanResult[] }) {
+export function GroupedResultsView({ results, showCart = false }: { results: ScanResult[]; showCart?: boolean }) {
   const { areas, other } = groupResults(results);
 
   return (
@@ -36,7 +36,7 @@ export function GroupedResultsView({ results }: { results: ScanResult[] }) {
                   indent
                 >
                   {cg.results.map((r) => (
-                    <ResultCard key={r.id} result={r} />
+                    <ResultCard key={r.id} result={r} showCart={showCart} />
                   ))}
                 </ResultGroupSection>
               );
@@ -53,7 +53,7 @@ export function GroupedResultsView({ results }: { results: ScanResult[] }) {
           defaultOpen={areas.length === 0}
         >
           {other.map((r) => (
-            <ResultCard key={r.id} result={r} />
+            <ResultCard key={r.id} result={r} showCart={showCart} />
           ))}
         </ResultGroupSection>
       )}

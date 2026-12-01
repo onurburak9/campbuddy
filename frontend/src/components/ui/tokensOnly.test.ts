@@ -37,7 +37,7 @@ describe("ui primitives", () => {
   });
 
 
-  it.each(["./Button.tsx", "./Tabs.tsx", "./Toggle.tsx", "./Segmented.tsx"])("%s is pill-shaped", (file) => {
+  it.each(["./Button.tsx", "./Tabs.tsx", "./Toggle.tsx", "./Segmented.tsx", "./ChoiceChip.tsx"])("%s is pill-shaped", (file) => {
     expect(sources[file]).toContain("rounded-full");
     expect(sources[file]).not.toMatch(/rounded-(md|lg|sm)\b/);
   });

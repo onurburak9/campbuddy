@@ -1,23 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { useAllScanResults, RESULTS_PAGE_SIZE } from "../../hooks/useResults";
 import { hasGroupableResults } from "../../lib/groupResults";
-import { cn } from "../../lib/cn";
-import { ResultCard } from "./ResultCard";
+import { ResultCard, ResultRows } from "./ResultCard";
 import { GroupedResultsView } from "./GroupedResultsView";
 import { Pagination } from "../ui/Pagination";
 import { PageSizeSelect } from "../ui/PageSizeSelect";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Spinner } from "../ui/Spinner";
+import { Segmented } from "../ui/Segmented";
+import { ChoiceChip } from "../ui/ChoiceChip";
 
 type ViewMode = "grouped" | "flat";
+type Show = "open" | "all";
 
-export function ResultsTab({ scanId }: { scanId: number }) {
+/** Every opening, newest first, with the open ones up front. */
+export function ResultsTab({ scanId, showCart = false }: { scanId: number; showCart?: boolean }) {
   const { data: all, isLoading } = useAllScanResults(scanId);
   const [search, setSearch] = useState("");
   const [facility, setFacility] = useState("all");
   const [type, setType] = useState("all");
-  const [availability, setAvailability] = useState<"all" | "available" | "gone">("all");
+  const [show, setShow] = useState<Show>("all");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(RESULTS_PAGE_SIZE);
   const [view, setView] = useState<ViewMode>("grouped");
@@ -26,6 +29,8 @@ export function ResultsTab({ scanId }: { scanId: number }) {
   useEffect(() => {
     if (!viewInitialized && all) {
       setView(hasGroupableResults(all) ? "grouped" : "flat");
+      // Start on what's open now, unless nothing is: then an empty list would look broken.
+      setShow(all.some((r) => r.is_available) ? "open" : "all");
       setViewInitialized(true);
     }
   }, [all, viewInitialized]);
@@ -44,14 +49,14 @@ export function ResultsTab({ scanId }: { scanId: number }) {
       (r) =>
         (view === "flat" ? facility === "all" || r.facility_name === facility : true) &&
         (type === "all" || r.campsite_type === type) &&
-        (availability === "all" || (availability === "available" ? r.is_available : !r.is_available)) &&
+        (show === "all" || r.is_available) &&
         (q === "" || `${r.site_name} ${r.facility_name}`.toLowerCase().includes(q)),
     );
-  }, [all, search, facility, type, availability, view]);
+  }, [all, search, facility, type, show, view]);
 
   if (isLoading) return <div className="flex justify-center py-8"><Spinner /></div>;
   if (!all || all.length === 0)
-    return <p className="py-8 text-center text-sm text-stone-400">No results yet</p>;
+    return <p className="py-8 text-center text-sm text-soft">No results yet</p>;
 
   const resetPage = () => setPage(1);
   const pageItems = filtered.slice((page - 1) * pageSize, page * pageSize);
@@ -59,33 +64,14 @@ export function ResultsTab({ scanId }: { scanId: number }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <div className="flex overflow-hidden rounded-md border border-sand-200 dark:border-[#222]">
-          <button
-            type="button"
-            onClick={() => setView("grouped")}
-            className={cn(
-              "px-3 py-2 text-sm",
-              view === "grouped"
-                ? "bg-forest-700 text-white"
-                : "bg-white text-stone-600 dark:bg-[#1A1A1A] dark:text-[#888]",
-            )}
-          >
-            Grouped
-          </button>
-          <button
-            type="button"
-            onClick={() => setView("flat")}
-            className={cn(
-              "px-3 py-2 text-sm",
-              view === "flat"
-                ? "bg-forest-700 text-white"
-                : "bg-white text-stone-600 dark:bg-[#1A1A1A] dark:text-[#888]",
-            )}
-          >
-            Flat
-          </button>
-        </div>
+        <Segmented
+          label="Group results"
+          options={[{ value: "grouped", label: "Grouped" }, { value: "flat", label: "Flat" }]}
+          value={view}
+          onChange={setView}
+        />
         <Input
+          aria-label="Search results"
           placeholder="Search site or campground…"
           value={search}
           onChange={(e) => { setSearch(e.target.value); resetPage(); }}
@@ -103,28 +89,27 @@ export function ResultsTab({ scanId }: { scanId: number }) {
           onChange={(v) => { setType(v); resetPage(); }}
           options={[{ value: "all", label: "All types" }, ...types.map((t) => ({ value: t, label: t }))]}
         />
-        <Select
-          value={availability}
-          onChange={(v) => { setAvailability(v as "all" | "available" | "gone"); resetPage(); }}
-          options={[
-            { value: "all", label: "All statuses" },
-            { value: "available", label: "Available" },
-            { value: "gone", label: "Gone" },
-          ]}
-        />
+        <div role="group" aria-label="Show" className="ml-auto flex items-center gap-2 self-center">
+          <ChoiceChip selected={show === "open"} onClick={() => { setShow("open"); resetPage(); }}>Open now</ChoiceChip>
+          <ChoiceChip selected={show === "all"} onClick={() => { setShow("all"); resetPage(); }}>All</ChoiceChip>
+        </div>
         {view === "flat" && (
-          <div className="ml-auto">
-            <PageSizeSelect value={pageSize} onChange={(n) => { setPageSize(n); resetPage(); }} />
-          </div>
+          <PageSizeSelect value={pageSize} onChange={(n) => { setPageSize(n); resetPage(); }} />
         )}
       </div>
       {filtered.length === 0 ? (
-        <p className="py-8 text-center text-sm text-stone-400">No results match your filters</p>
+        <p className="py-8 text-center text-sm text-soft">
+          {show === "open" && !all.some((r) => r.is_available)
+            ? "Nothing is open right now. We'll tell you when a site opens."
+            : "No results match your filters"}
+        </p>
       ) : view === "grouped" ? (
-        <GroupedResultsView results={filtered} />
+        <GroupedResultsView results={filtered} showCart={showCart} />
       ) : (
         <>
-          {pageItems.map((r) => <ResultCard key={r.id} result={r} />)}
+          <ResultRows>
+            {pageItems.map((r) => <ResultCard key={r.id} result={r} showCart={showCart} />)}
+          </ResultRows>
           <Pagination
             page={page}
             hasNext={page * pageSize < filtered.length}
