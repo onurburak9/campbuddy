@@ -231,6 +231,35 @@ async function advanceToNotifications() {
     expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
   });
 
+  it("blocks advancing past the dates step when nights exceeds the shortest search window", async () => {
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
+
+    await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
+    await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    // July 1 → July 3 is a 2-night window.
+    await userEvent.click(screen.getByRole("button", { name: /add window/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
+    const nights = screen.getByLabelText(/consecutive nights/i);
+    await userEvent.clear(nights);
+    await userEvent.type(nights, "3");
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+
+    // The wizard's own blocking error (the inline field hint reads "Consecutive nights (3) …").
+    expect(
+      screen.getByText(/^consecutive nights can't be longer than the shortest search window \(2 nights\)/i)
+    ).toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
+
+    // Bringing nights back within the window unblocks the step.
+    await userEvent.clear(nights);
+    await userEvent.type(nights, "2");
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    expect(screen.getByText(/step 3 of 3 · notifications/i)).toBeInTheDocument();
+  });
+
   it("blocks advancing past the dates step when every window has already ended", async () => {
     // The range picker can't select a past date directly, so this simulates
     // the realistic path instead: pick a valid near-future window, then let
