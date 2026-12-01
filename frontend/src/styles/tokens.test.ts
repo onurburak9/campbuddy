@@ -54,6 +54,13 @@ describe("design tokens", () => {
     for (const v of vars) expect(day, v).toHaveProperty(v.slice(4, -1));
   });
 
+  it("paints the page itself from tokens", () => {
+    const body = css.match(/\bbody\s*\{([^}]*)\}/)?.[1] ?? "";
+    expect(body).toContain("bg-page");
+    expect(body).toContain("text-ink");
+    expect(body).not.toMatch(/dark:|#[0-9a-f]{3,8}\b/i);
+  });
+
   it("picks the night set only from data-mode, never a dark class", () => {
     const tour = readFileSync(join(here, "tour.css"), "utf8");
     for (const sheet of [css, tour]) expect(sheet).not.toMatch(/\.dark\b/);

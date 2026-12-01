@@ -59,7 +59,7 @@ describe("ScanListPanel", () => {
     server.use(http.get("/api/v1/scans", () => HttpResponse.json([scan])));
     wrap(<ScanListPanel selectedScanId={null} onSelect={vi.fn()} onNewScan={vi.fn()} />);
     await waitFor(() => screen.getByText("Yosemite"));
-    expect(screen.getByText("1 / 5 scans used")).toBeInTheDocument();
+    expect(screen.getByText("1 of 5 used")).toBeInTheDocument();
   });
 
   it("disables the new-scan button and shows a tooltip when at the scan limit", async () => {

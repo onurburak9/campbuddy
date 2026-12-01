@@ -28,7 +28,7 @@ export function DashboardLayout() {
   const back = () => navigate("/");
 
   return (
-    <div className="flex h-screen overflow-hidden bg-sand-50 dark:bg-[#0D0D0D]">
+    <div className="flex h-screen overflow-hidden bg-page">
       <IconSidebar
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}

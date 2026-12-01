@@ -8,6 +8,20 @@ const sources = import.meta.glob(["./*.tsx", "!./*.test.tsx"], { query: "?raw", 
 // The auth pages (log in, register, forgot and reset password) are on tokens too.
 const authSources = import.meta.glob(["../auth/*.tsx", "!../auth/*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
+// So is the app shell (#117): the menu bar, the scan list, the phone's top bar and the page frame.
+// Other app pages join as they move to tokens (#118–#121).
+const shellSources = import.meta.glob(
+  [
+    "../layout/IconSidebar.tsx",
+    "../layout/ScanListPanel.tsx",
+    "../layout/ScanListItem.tsx",
+    "../layout/MobileTopBar.tsx",
+    "../layout/DashboardLayout.tsx",
+    "../feedback/FeedbackWidget.tsx",
+  ],
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
+
 function expectTokensOnly(src: string) {
   expect(src).not.toMatch(/\bdark:/);
   expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
@@ -48,5 +62,15 @@ describe("auth pages", () => {
 
   it.each(Object.entries(authSources))("%s has no emoji", (_file, src) => {
     expect(src).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+});
+
+describe("app shell", () => {
+  it("finds every shell file", () => {
+    expect(Object.keys(shellSources)).toHaveLength(6);
+  });
+
+  it.each(Object.entries(shellSources))("%s has no dark: overrides or hex colors", (_file, src) => {
+    expectTokensOnly(src);
   });
 });

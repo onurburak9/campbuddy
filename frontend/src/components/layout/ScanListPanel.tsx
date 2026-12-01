@@ -2,9 +2,10 @@ import { useScans } from "../../hooks/useScans";
 import { useAuth } from "../../contexts/AuthContext";
 import { ScanListItem } from "./ScanListItem";
 import { EmptyState } from "./EmptyState";
+import { Button } from "../ui/Button";
 import { Spinner } from "../ui/Spinner";
-import { cn } from "../../lib/cn";
 
+/** The scan list: a white (by day) or dark (at night) column between the menu bar and the page. */
 export function ScanListPanel({ selectedScanId, onSelect, onNewScan }: {
   selectedScanId: number | null;
   onSelect: (id: number) => void;
@@ -15,31 +16,28 @@ export function ScanListPanel({ selectedScanId, onSelect, onNewScan }: {
   const atLimit = !!user && user.scans_used >= user.scan_limit;
 
   return (
-    <aside className="flex w-full flex-col border-r border-sand-200 bg-white dark:border-[#222] dark:bg-[#1A1A1A] md:w-60">
-      <header className="hidden flex-col gap-1 border-b border-sand-200 px-3 py-3 dark:border-[#222] md:flex">
-        <div className="flex items-center justify-between">
-          <h2 data-tour="scans-list" className="text-sm font-semibold text-stone-800 dark:text-[#EEE]">Scans</h2>
-          <button
+    <aside className="flex w-full flex-col border-r border-line bg-listbg md:w-[280px]">
+      <header className="hidden flex-col px-3.5 pb-2 pt-[18px] md:flex">
+        <div className="flex items-center justify-between gap-2">
+          <h2 data-tour="scans-list" className="text-lg font-bold text-ink">Scans</h2>
+          <Button
+            size="sm"
             data-tour="new-scan-button"
             aria-label="New scan"
             onClick={onNewScan}
             disabled={atLimit}
             title={atLimit ? `Scan limit reached (${user?.scan_limit})` : "New scan"}
-            className={cn(
-              "flex h-6 w-6 items-center justify-center rounded-md bg-forest-600 text-white hover:bg-forest-700",
-              atLimit && "cursor-not-allowed opacity-50 hover:bg-forest-600"
-            )}
           >
-            +
-          </button>
+            + New
+          </Button>
         </div>
         {user && (
-          <p className="text-xs text-stone-500 dark:text-[#888]">
-            {user.scans_used} / {user.scan_limit} scans used
+          <p className="mt-0.5 text-[12.5px] text-soft">
+            {user.scans_used} of {user.scan_limit} used
           </p>
         )}
       </header>
-      <div className="flex flex-1 flex-col overflow-y-auto">
+      <div className="flex flex-1 flex-col gap-1.5 overflow-y-auto px-3.5 pb-3.5 pt-3 md:pt-1">
         {isLoading ? (
           <div className="flex flex-1 items-center justify-center"><Spinner /></div>
         ) : !scans || scans.length === 0 ? (
