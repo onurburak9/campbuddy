@@ -16,7 +16,9 @@ import {
   hasSeenWizardTour,
   startWizardDatesTour,
   hasSeenWizardDatesTour,
+  decoratePopover,
 } from "./tour";
+import type { PopoverDOM } from "driver.js";
 
 describe("tour", () => {
   beforeEach(() => {
@@ -117,5 +119,70 @@ describe("tour", () => {
       driverMock.mock.calls[0][0].onDestroyed();
       expect(hasSeenWizardDatesTour()).toBe(true);
     });
+  });
+});
+
+describe("tour card", () => {
+  function fakePopover(): PopoverDOM {
+    const wrapper = document.createElement("div");
+    const title = document.createElement("header");
+    const footerButtons = document.createElement("span");
+    const progress = document.createElement("span");
+    progress.textContent = "2 of 4";
+    const nextButton = document.createElement("button");
+    nextButton.textContent = "Next";
+    footerButtons.appendChild(nextButton);
+    wrapper.append(title, footerButtons);
+    document.body.appendChild(wrapper);
+    return { wrapper, title, footerButtons, progress, nextButton } as unknown as PopoverDOM;
+  }
+
+  it("shows a pip per step with the current one lit, and the count beside them", () => {
+    const popover = fakePopover();
+    decoratePopover(popover, 1, 4, vi.fn());
+    const head = popover.wrapper.firstElementChild!;
+    expect(head.nextElementSibling).toBe(popover.title);
+    const pips = head.querySelectorAll(".cb-tour-pips i");
+    expect(pips).toHaveLength(4);
+    expect([...pips].map((p) => p.className)).toEqual(["", "on", "", ""]);
+    expect(head).toHaveTextContent("2 of 4");
+  });
+
+  it("adds a Skip button first in the footer that ends the tour", () => {
+    const popover = fakePopover();
+    const skip = vi.fn();
+    decoratePopover(popover, 0, 3, skip);
+    const first = popover.footerButtons.firstElementChild as HTMLButtonElement;
+    expect(first).toHaveTextContent("Skip");
+    first.click();
+    expect(skip).toHaveBeenCalledOnce();
+  });
+
+  it("opens on Next, after driver.js focuses the first button", async () => {
+    const popover = fakePopover();
+    decoratePopover(popover, 0, 3, vi.fn());
+    // What driver.js does right after the hook returns.
+    (popover.footerButtons.firstElementChild as HTMLButtonElement).focus();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(popover.nextButton);
+  });
+
+  it("uses the house wording: Back, Next, '2 of 4', and no corner ×", () => {
+    startWelcomeTour();
+    const config = driverMock.mock.calls[0][0];
+    expect(config).toMatchObject({ prevBtnText: "Back", nextBtnText: "Next", progressText: "{{current}} of {{total}}" });
+    expect(config.showButtons).not.toContain("close");
+  });
+
+  it("uses no emoji or exclamation marks in any tour", () => {
+    startWelcomeTour();
+    startWizardProviderTour();
+    startWizardDatesTour();
+    for (const [config] of driverMock.mock.calls) {
+      for (const step of config.steps) {
+        const text = `${step.popover.title} ${step.popover.description}`;
+        expect(text).not.toMatch(/\p{Extended_Pictographic}|!/u);
+      }
+    }
   });
 });

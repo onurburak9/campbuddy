@@ -24,6 +24,7 @@
   --dot: #4A8C61; --on-bg: #13301F; --on-fg: #FAF9F6;
   --rail: #13301F; --rail-ink: rgba(250,249,246,.72); --rail-on: rgba(250,249,246,.14);
   --rail-mark: #E0855F; --rail-ink-on: #FAF9F6; --avatar: #2E6F40;
+  --scrim: rgba(8,14,30,.45);
   --listbg: #FFFFFF; --listitem: #EEF5FA;
 }
 [data-mode="night"] {
@@ -140,8 +141,8 @@ tr:last-child td { border-bottom: 0; }
 .daynight-only-day { } [data-mode="night"] .only-day { display: none; } [data-mode="day"] .only-night { display: none; }
 
 /* tour */
-.dim { position: absolute; inset: 0; background: rgba(8,14,30,.45); }
-.spot { position: absolute; border-radius: 16px; box-shadow: 0 0 0 3px #E0855F, 0 0 0 9999px rgba(8,14,30,.45); }
+.dim { position: absolute; inset: 0; background: var(--scrim); }
+.spot { position: absolute; border-radius: 16px; box-shadow: 0 0 0 3px #E0855F, 0 0 0 9999px var(--scrim); }
 .pop { position: absolute; width: 320px; padding: 18px 18px 14px; border-radius: 18px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0,0,0,.25); }
 .pop h4 { margin: 6px 0 6px; font-size: 18px; letter-spacing: -.02em; }
 .pop p { margin: 0 0 14px; font-size: 14px; line-height: 1.45; color: var(--soft); }

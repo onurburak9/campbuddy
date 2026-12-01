@@ -42,6 +42,7 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       { name: "--chip", use: "secondary buttons", on: "--sky" },
       { name: "--on-bg", use: "selected segment" },
       { name: "--focus", use: "keyboard focus ring" },
+      { name: "--scrim", use: "dims the page behind the tour", on: "--bg" },
     ],
   },
   {

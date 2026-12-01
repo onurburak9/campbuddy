@@ -66,8 +66,10 @@ describe("design tokens", () => {
   it("picks the night set only from data-mode, never a dark class", () => {
     const tour = readFileSync(join(here, "tour.css"), "utf8");
     for (const sheet of [css, tour]) expect(sheet).not.toMatch(/\.dark\b/);
-    // Tailwind's dark: variant follows the same attribute.
-    expect(tailwindConfig.darkMode).toEqual(["variant", '&:is([data-mode="night"] *)']);
+    // The tour's colors are tokens too, so it follows day and night by itself.
+    expect(tour).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    // No dark: variant either: tokens switch by themselves (see tokensOnly.test.ts).
+    expect(tailwindConfig).not.toHaveProperty("darkMode");
   });
 
   it.each([
