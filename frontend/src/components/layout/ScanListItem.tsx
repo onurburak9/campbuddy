@@ -22,6 +22,7 @@ export function ScanListItem({ scan, selected, onClick }: {
   return (
     <button
       onClick={onClick}
+      aria-current={selected ? "page" : undefined}
       className={cn(
         "flex w-full flex-col items-start gap-1 border-l-2 px-3 py-2.5 text-left transition-colors",
         selected

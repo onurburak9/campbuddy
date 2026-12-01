@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { server } from "../../test/server";
 import { queryKeys } from "../../hooks/queryKeys";
 
@@ -31,6 +32,46 @@ const scan5: Scan = {
 
 const emptyStats = { sites_found: 0, in_cart: 0, total_runs: 0, success_rate: 0, hit_rate: 0 };
 
+/** Shows the current URL and steps browser history back, to check push vs. replace. */
+function Probe() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  return (
+    <>
+      <div data-testid="where">{pathname}</div>
+      <button onClick={() => navigate(-1)}>history-back</button>
+    </>
+  );
+}
+
+function stubScan4() {
+  server.use(
+    http.get("/api/v1/scans/4", () => HttpResponse.json(scan4)),
+    http.get("/api/v1/scans/4/stats", () => HttpResponse.json(emptyStats)),
+    http.get("/api/v1/scans/4/stats/daily", () => HttpResponse.json([])),
+    http.get("/api/v1/scans/4/runs", () => HttpResponse.json([])),
+    http.get("/api/v1/scans/4/runs/count", () => HttpResponse.json({ total: 0 })),
+    http.get("/api/v1/scans/4/results", () => HttpResponse.json([])),
+    // Overview/Settings resolve area and campground names for display.
+    http.get("/api/v1/search/*", () => HttpResponse.json([])),
+  );
+}
+
+/** Renders the panel for scan `scanId` with browser history `entries`, the last one current. */
+function renderPanel(scanId: number, entries: string[]) {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={qc}>
+      <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
+        <ScanDetailPanel scanId={scanId} onDeleted={vi.fn()} />
+        <Probe />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+const selectedTab = () => screen.getByRole("tab", { selected: true });
+
 describe("ScanDetailPanel", () => {
   it("remounts tab content when switching scans — Settings tab shows new scan name", async () => {
     server.use(
@@ -56,7 +97,9 @@ describe("ScanDetailPanel", () => {
 
     const { rerender } = render(
       <QueryClientProvider client={qc}>
-        <ScanDetailPanel scanId={4} onDeleted={vi.fn()} />
+        <MemoryRouter initialEntries={["/scans/4"]}>
+          <ScanDetailPanel scanId={4} onDeleted={vi.fn()} />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
 
@@ -80,9 +123,12 @@ describe("ScanDetailPanel", () => {
     // Because scan5 is already cached, ScanDetailPanel stays mounted through the
     // transition. Only key={scan.id} on the tab-content div forces SettingsTab to
     // remount and re-initialise useScanFormState with the new scan's values.
+    // The URL still names the Settings tab, so the panel stays on it.
     rerender(
       <QueryClientProvider client={qc}>
-        <ScanDetailPanel scanId={5} onDeleted={vi.fn()} />
+        <MemoryRouter initialEntries={["/scans/4"]}>
+          <ScanDetailPanel scanId={5} onDeleted={vi.fn()} />
+        </MemoryRouter>
       </QueryClientProvider>,
     );
 
@@ -94,5 +140,68 @@ describe("ScanDetailPanel", () => {
       expect(screen.getByDisplayValue("Jul Trip")).toBeInTheDocument()
     );
     expect(screen.queryByDisplayValue("Sequioa")).toBeNull();
+  });
+
+  it.each([
+    ["/scans/4", "Overview"],
+    ["/scans/4/results", "Results"],
+    ["/scans/4/runs", "Run History"],
+    ["/scans/4/settings", "Settings"],
+  ])("opens %s on the %s tab", async (path, tab) => {
+    stubScan4();
+    renderPanel(4, [path]);
+    await waitFor(() => expect(screen.getByText("Sequioa")).toBeInTheDocument());
+    expect(selectedTab()).toHaveTextContent(tab);
+  });
+
+  it("falls back to Overview for an unknown tab segment", async () => {
+    stubScan4();
+    renderPanel(4, ["/scans/4/bogus"]);
+    await waitFor(() => expect(screen.getByText("Sequioa")).toBeInTheDocument());
+    expect(selectedTab()).toHaveTextContent("Overview");
+  });
+
+  it("puts the tab in the URL, replacing the history entry", async () => {
+    stubScan4();
+    renderPanel(4, ["/", "/scans/4"]);
+    await waitFor(() => expect(screen.getByText("Sequioa")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("tab", { name: "Results" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/scans/4/results");
+    expect(selectedTab()).toHaveTextContent("Results");
+
+    await userEvent.click(screen.getByRole("tab", { name: "Run History" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/scans/4/runs");
+
+    await userEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/scans\/4$/);
+
+    // Tab switches replaced the scan's entry, so one step back is the list.
+    await userEvent.click(screen.getByRole("button", { name: "history-back" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+  });
+
+  it("Edit switches to the Settings tab in the URL", async () => {
+    stubScan4();
+    renderPanel(4, ["/scans/4"]);
+    await waitFor(() => expect(screen.getByText("Sequioa")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("/scans/4/settings");
+    expect(selectedTab()).toHaveTextContent("Settings");
+  });
+
+  it("shows Scan not found with a link back when the API returns 404", async () => {
+    server.use(http.get("/api/v1/scans/404", () => HttpResponse.json({ detail: "Scan not found" }, { status: 404 })));
+    renderPanel(404, ["/", "/scans/404/results"]);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Scan not found" })).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("link", { name: /back to your scans/i }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+  });
+
+  it("shows an error instead of spinning forever when loading fails", async () => {
+    server.use(http.get("/api/v1/scans/4", () => HttpResponse.json({ detail: "boom" }, { status: 500 })));
+    renderPanel(4, ["/scans/4"]);
+    await waitFor(() => expect(screen.getByRole("heading", { name: "Couldn't load this scan" })).toBeInTheDocument());
+    expect(screen.getByRole("link", { name: /back to your scans/i })).toBeInTheDocument();
   });
 });

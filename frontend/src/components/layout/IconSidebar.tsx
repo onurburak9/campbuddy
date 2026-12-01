@@ -8,7 +8,7 @@ import { FeedbackWidget } from "../feedback/FeedbackWidget";
 const FOCUSABLE_SELECTOR = 'a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export function IconSidebar({ onOpenScans, open = false, onClose }: {
-  onOpenScans: () => void;
+  onOpenScans?: () => void;
   open?: boolean;
   onClose?: () => void;
 }) {
@@ -116,8 +116,8 @@ export function IconSidebar({ onOpenScans, open = false, onClose }: {
           <div className="mb-2 flex h-12 w-12 items-center justify-center" aria-hidden>
             <img src="/icons/camping.svg" alt="" className="h-9 w-9" />
           </div>
-          <Link to="/" onClick={() => { onOpenScans(); closeDrawer(); }} aria-label="Scans" title="Scans"
-            className={cn(iconBtn, pathname === "/" ? "bg-forest-50 dark:bg-[#222]" : "hover:bg-sand-100 dark:hover:bg-[#222]")}>
+          <Link to="/" onClick={() => { onOpenScans?.(); closeDrawer(); }} aria-label="Scans" title="Scans"
+            className={cn(iconBtn, pathname === "/" || pathname.startsWith("/scans/") ? "bg-forest-50 dark:bg-[#222]" : "hover:bg-sand-100 dark:hover:bg-[#222]")}>
             <img src="/icons/mountain.svg" alt="" className="h-7 w-7" />
           </Link>
           <Link to="/settings" data-tour="settings-link" onClick={closeDrawer} aria-label="Settings" title="Settings"

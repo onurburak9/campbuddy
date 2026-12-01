@@ -1,13 +1,15 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { ApiError } from "../../api/client";
+import { loginRedirectTarget } from "../../lib/loginRedirect";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 
 export function LoginForm() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -19,7 +21,7 @@ export function LoginForm() {
     setBusy(true);
     try {
       await login(email, password);
-      navigate("/");
+      navigate(loginRedirectTarget(location.state), { replace: true });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) setError("Invalid email or password");
       else setError(err instanceof Error ? err.message : "Something went wrong");
