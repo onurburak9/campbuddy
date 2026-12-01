@@ -70,13 +70,15 @@ export function ResultsTab({ scanId, showCart = false }: { scanId: number; showC
           value={view}
           onChange={setView}
         />
-        <Input
-          aria-label="Search results"
-          placeholder="Search site or campground…"
-          value={search}
-          onChange={(e) => { setSearch(e.target.value); resetPage(); }}
-          className="w-56"
-        />
+        {/* Full width on a phone, so the placeholder isn't cut off. */}
+        <div className="w-full sm:w-56">
+          <Input
+            aria-label="Search results"
+            placeholder="Search site or campground…"
+            value={search}
+            onChange={(e) => { setSearch(e.target.value); resetPage(); }}
+          />
+        </div>
         {view === "flat" && (
           <Select
             value={facility}

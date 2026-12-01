@@ -3,12 +3,13 @@ import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
 import { scanTitle } from "../layout/ScanListItem";
 import { relativeFuture } from "../../lib/format";
+import { describeDatesShort } from "../../lib/describeSearch";
 import { useScanPlaces } from "./scanPlaces";
 import type { ScanTab } from "../../lib/scanRoutes";
 import type { Scan } from "../../types/index";
 
 /**
- * The top of a scan: where it watches (in the mono eyebrow), its name, whether
+ * The top of a scan: where it watches (in the mono eyebrow), its name and dates, whether
  * it's watching and when it checks next. Pause and Edit sit on the right;
  * Delete only on the Settings tab, away from the everyday buttons.
  */
@@ -20,6 +21,7 @@ export function ScanDetailHeader({ scan, tab = "overview", onDeleted, onEdit }: 
   const del = useDeleteScan();
   const { data: stats } = useScanStats(scan.id);
   const places = useScanPlaces(scan);
+  const dates = describeDatesShort(scan.search_windows, scan.nights);
   const isActive = scan.status === "active";
 
   async function onDelete() {
@@ -34,7 +36,11 @@ export function ScanDetailHeader({ scan, tab = "overview", onDeleted, onEdit }: 
         <p className="min-h-[16px] truncate font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">
           {places.join(" · ")}
         </p>
-        <h1 className="mb-1.5 mt-1 text-[28px] font-[780] leading-tight tracking-[-0.03em] text-ink">{scanTitle(scan)}</h1>
+        <h1 className="mb-1.5 mt-1 text-[28px] font-[780] leading-tight tracking-[-0.03em] text-ink">
+          {/* The name keeps its own element, so the scan list and the tests can find it. */}
+          <span>{scanTitle(scan)}</span>
+          {dates && <span> · {dates}</span>}
+        </h1>
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {isActive ? (
             <Badge tone="good" live>Watching</Badge>

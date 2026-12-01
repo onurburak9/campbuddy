@@ -29,7 +29,7 @@ export function RunRow({ scanId, run }: { scanId: number; run: ScanRun }) {
           </span>
         </button>
         <div className="flex gap-4 pl-6 font-code text-xs text-soft">
-          <span>{run.sites_found} sites</span>
+          <span>{run.sites_found} site{run.sites_found === 1 ? "" : "s"}</span>
           <span>{duration(run.started_at, run.finished_at)}</span>
         </div>
       </div>
