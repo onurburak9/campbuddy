@@ -1,0 +1,210 @@
+name: CI
+
+# One workflow gates the whole pipeline: backend tests, migration checks,
+# frontend unit tests and e2e run on every push and PR; build + deploy run only
+# after all four pass on a push to main.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: pytest tests/ -v --tb=short
+
+  migrations:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Apply migrations to blank database
+        run: |
+          mkdir -p data
+          DATABASE_URL="sqlite:///./data/ci.db" alembic upgrade head
+      - name: Check for schema drift
+        run: DATABASE_URL="sqlite:///./data/ci.db" alembic check
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - run: npm test
+
+  e2e:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+  build:
+    # Only build/push real images once code is proven green, and never for PRs.
+    needs: [test, migrations, frontend, e2e]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - image: campbuddy
+            context: .
+            dockerfile: ./Dockerfile
+          - image: campbuddy-frontend
+            context: ./frontend
+            dockerfile: ./frontend/Dockerfile
+          - image: campbuddy-playwright
+            context: .
+            dockerfile: ./playwright_service/Dockerfile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push ${{ matrix.image }}
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          file: ${{ matrix.dockerfile }}
+          push: true
+          # SHA tag is the immutable deploy/rollback target; latest is the fallback.
+          tags: |
+            ghcr.io/onurburak9/${{ matrix.image }}:${{ github.sha }}
+            ghcr.io/onurburak9/${{ matrix.image }}:latest
+          # Per-image layer cache so heavy builds (Playwright) don't rebuild from
+          # scratch every deploy.
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    # Never run two deploys at once; a newer push waits for the current one.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    steps:
+      - name: Configure SSH
+        # Plain OpenSSH with a pinned known_hosts (no third-party action holding
+        # the deploy key, and the host key is verified rather than trusted blindly).
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy to VPS over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          APP_DIR: ${{ vars.VPS_APP_DIR }}
+          GIT_SHA: ${{ github.sha }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Values go over stdin (not the remote command line) so the token never
+          # shows up in the VPS process list.
+          {
+            printf 'export APP_DIR=%q GIT_SHA=%q GHCR_USER=%q GHCR_TOKEN=%q\n' \
+              "$APP_DIR" "$GIT_SHA" "$GHCR_USER" "$GHCR_TOKEN"
+            cat <<'REMOTE'
+          set -euo pipefail
+          cd "${APP_DIR}"
+
+          # Pull the compose file / config for this commit (no building on the VPS).
+          git pull --ff-only origin main
+
+          # Authenticate to GHCR with the workflow's short-lived token so the VPS
+          # can pull the private images. Logged out on exit, success or failure.
+          echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+
+          # Pin every service to the image built for this commit, then roll.
+          export CAMPBUDDY_TAG="${GIT_SHA}"
+          docker compose pull
+          docker compose up -d
+
+          # --- post-deploy health check ---
+          # -a so crashed/exited containers (e.g. a failed migration in `app`)
+          # still show up; without it Compose V2 hides non-running containers.
+          # Wait (up to ~90s) for healthchecks to leave "starting", so the
+          # unhealthy check below sees a real verdict, not a fresh container.
+          for i in $(seq 1 30); do
+            starting=$(docker compose ps -a --format '{{.Service}} {{.Health}}' | awk '$2 == "starting"')
+            [ -z "$starting" ] && break
+            sleep 3
+          done
+          docker compose ps -a
+
+          not_running=$(docker compose ps -a --format '{{.Service}} {{.State}}' | awk '$2 != "running"')
+          if [ -n "$not_running" ]; then
+            echo "::error::Services not running after deploy:"
+            echo "$not_running"
+            docker compose logs --tail=50
+            exit 1
+          fi
+
+          unhealthy=$(docker compose ps -a --format '{{.Service}} {{.Health}}' | awk '$2 == "unhealthy"')
+          if [ -n "$unhealthy" ]; then
+            echo "::error::Unhealthy services after deploy:"
+            echo "$unhealthy"
+            docker compose logs --tail=50
+            exit 1
+          fi
+
+          # Reclaim disk from image layers no longer used by any container.
+          docker image prune -f
+          REMOTE
+          } | ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+                "${VPS_USER}@${VPS_HOST}" bash -s
