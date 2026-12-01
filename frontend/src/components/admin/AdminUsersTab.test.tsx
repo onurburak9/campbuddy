@@ -1,6 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { http, HttpResponse } from "msw";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { server } from "../../test/server";
 import { AdminUsersTab } from "./AdminUsersTab";
@@ -38,5 +39,22 @@ describe("AdminUsersTab", () => {
     server.use(http.get("/api/v1/admin/users", () => new HttpResponse(null, { status: 500 })));
     renderTab();
     expect(await screen.findByText("Failed to load users.")).toBeInTheDocument();
+  });
+});
+
+describe("AdminUsersTab, ids", () => {
+  it("shows each user's id, which opens their scans", async () => {
+    server.use(http.get("/api/v1/admin/users", () => HttpResponse.json([
+      { id: 7, email: "mae@gmail.com", is_admin: false, scan_limit: 5, scans_used: 1, has_telegram: false, created_at: "2026-01-01T00:00:00Z" },
+      { id: 8, email: "max@gmail.com", is_admin: false, scan_limit: 5, scans_used: 0, has_telegram: false, created_at: "2026-01-01T00:00:00Z" },
+    ])));
+    const onShowScans = vi.fn();
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(<QueryClientProvider client={qc}><AdminUsersTab onShowScans={onShowScans} /></QueryClientProvider>);
+    // Both mask to m***@gmail.com; the id tells them apart.
+    expect(await screen.findAllByText("m***@gmail.com")).toHaveLength(2);
+    expect(screen.getByRole("columnheader", { name: "ID" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Show scans for user #8" }));
+    expect(onShowScans).toHaveBeenCalledWith(8);
   });
 });

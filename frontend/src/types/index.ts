@@ -97,6 +97,8 @@ export interface ScanResult {
   /** Why the cart-add failed. Null when it succeeded or was never attempted. */
   cart_error?: string | null;
   notified: boolean;
+  notified_at?: string | null;
+  cart_added_at?: string | null;
 }
 
 export interface ScanCreatePayload {
@@ -152,7 +154,28 @@ export interface AdminScan {
   name: string | null;
   status: ScanStatus;
   polling_interval: number;
+  auto_book: boolean;
   created_at: string;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  /** Percent of finished checks in the last 24h that went through; null without any. */
+  checks_ok_24h: number | null;
+  failing: boolean;
+}
+
+export interface AdminCartSummary {
+  days: number;
+  added: number;
+  failed: number;
+  not_tried: number;
+  reasons: { reason: string; count: number }[];
+}
+
+export interface AdminConfig {
+  /** Null when Grafana isn't set up; the log links are hidden then. */
+  grafana_url: string | null;
+  grafana_logs_datasource_uid: string;
+  grafana_logs_container: string;
 }
 
 export interface AdminScanDetail extends Scan {
