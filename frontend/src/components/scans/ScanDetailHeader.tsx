@@ -1,31 +1,26 @@
-import { usePauseScan, useResumeScan, useDeleteScan } from "../../hooks/useScans";
-import { StatusDot } from "../ui/StatusDot";
+import { usePauseScan, useResumeScan, useDeleteScan, useScanStats } from "../../hooks/useScans";
+import { Badge } from "../ui/Badge";
 import { Button } from "../ui/Button";
-import { scanTitle, scanStatusTone } from "../layout/ScanListItem";
-import { formatInterval } from "../../lib/format";
+import { scanTitle } from "../layout/ScanListItem";
+import { relativeFuture } from "../../lib/format";
+import { useScanPlaces } from "./scanPlaces";
+import type { ScanTab } from "../../lib/scanRoutes";
 import type { Scan } from "../../types/index";
 
-export function ScanDetailHeader({ scan, onDeleted, onEdit }: {
-  scan: Scan; onDeleted: () => void; onEdit: () => void;
+/**
+ * The top of a scan: where it watches (in the mono eyebrow), its name, whether
+ * it's watching and when it checks next. Pause and Edit sit on the right;
+ * Delete only on the Settings tab, away from the everyday buttons.
+ */
+export function ScanDetailHeader({ scan, tab = "overview", onDeleted, onEdit }: {
+  scan: Scan; tab?: ScanTab; onDeleted: () => void; onEdit: () => void;
 }) {
   const pause = usePauseScan();
   const resume = useResumeScan();
   const del = useDeleteScan();
+  const { data: stats } = useScanStats(scan.id);
+  const places = useScanPlaces(scan);
   const isActive = scan.status === "active";
-
-  const meta = [
-    `#${scan.id}`,
-    scan.provider,
-    scan.rec_area_ids?.length ? `areas ${scan.rec_area_ids.join(", ")}` : null,
-    scan.campground_ids?.length ? `campgrounds ${scan.campground_ids.join(", ")}` : null,
-    `${scan.nights} night${scan.nights === 1 ? "" : "s"}`,
-  ].filter(Boolean).join(" · ");
-
-  const notifs = [
-    scan.notify_via_email ? "Email" : null,
-    scan.notify_via_telegram ? "Telegram" : null,
-    scan.notify_on_new_only ? "New only" : null,
-  ].filter(Boolean) as string[];
 
   async function onDelete() {
     if (!window.confirm(`Delete scan "${scanTitle(scan)}"? This removes all its history.`)) return;
@@ -34,34 +29,36 @@ export function ScanDetailHeader({ scan, onDeleted, onEdit }: {
   }
 
   return (
-    <header className="flex flex-col gap-3 border-b border-sand-200 px-4 py-4 dark:border-[#222] md:flex-row md:items-start md:justify-between md:px-6">
-      <div>
-        <div className="flex items-center gap-2">
-          <StatusDot tone={scanStatusTone(scan.status)} />
-          <h1 className="text-xl font-bold text-stone-900 dark:text-[#EEE]">{scanTitle(scan)}</h1>
-        </div>
-        <p className="mt-1 text-sm text-stone-500 dark:text-[#888]">{meta}</p>
-        <div className="mt-1 flex flex-wrap items-center gap-1.5">
-          <span className="rounded-full bg-sand-100 px-2 py-0.5 text-xs text-stone-600 dark:bg-[#222] dark:text-[#AAA]">
-            every {formatInterval(scan.polling_interval)}
-          </span>
-          {notifs.map((n) => (
-            <span key={n} className="rounded-full bg-forest-50 px-2 py-0.5 text-xs text-forest-700 dark:bg-[#1b2a1f] dark:text-forest-400">
-              {n}
-            </span>
-          ))}
+    <header className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between md:gap-4">
+      <div className="min-w-0">
+        <p className="min-h-[16px] truncate font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">
+          {places.join(" · ")}
+        </p>
+        <h1 className="mb-1.5 mt-1 text-[28px] font-[780] leading-tight tracking-[-0.03em] text-ink">{scanTitle(scan)}</h1>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          {isActive ? (
+            <Badge tone="good" live>Watching</Badge>
+          ) : (
+            <Badge tone="muted">{scan.status === "paused" ? "Paused" : "Completed"}</Badge>
+          )}
+          {isActive && stats?.next_run_at && (
+            <span className="font-code text-[12.5px] text-soft">next check {relativeFuture(stats.next_run_at)}</span>
+          )}
         </div>
       </div>
-      <div className="flex gap-2">
-        {isActive ? (
-          <Button variant="secondary" size="sm" disabled={pause.isPending}
-            onClick={() => pause.mutate(scan.id)}>Pause</Button>
+      <div className="flex shrink-0 gap-2">
+        {tab === "settings" ? (
+          <Button variant="danger" size="sm" disabled={del.isPending} onClick={onDelete}>Delete scan</Button>
         ) : (
-          <Button variant="secondary" size="sm" disabled={resume.isPending}
-            onClick={() => resume.mutate(scan.id)}>Resume</Button>
+          <>
+            {isActive ? (
+              <Button variant="chip" size="sm" disabled={pause.isPending} onClick={() => pause.mutate(scan.id)}>Pause</Button>
+            ) : (
+              <Button variant="chip" size="sm" disabled={resume.isPending} onClick={() => resume.mutate(scan.id)}>Resume</Button>
+            )}
+            <Button variant="chip" size="sm" onClick={onEdit}>Edit</Button>
+          </>
         )}
-        <Button variant="secondary" size="sm" onClick={onEdit}>Edit</Button>
-        <Button variant="danger" size="sm" disabled={del.isPending} onClick={onDelete}>Delete</Button>
       </div>
     </header>
   );

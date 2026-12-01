@@ -17,7 +17,12 @@ import type { Scan } from "../../types/index";
 // Recreation Area coverage (GET /search/recreation-areas/coverage) is fetched
 // by the scan form and Configuration card; these tests don't exercise it.
 beforeEach(() => {
-  server.use(http.get("/api/v1/search/recreation-areas/coverage", () => HttpResponse.json([])));
+  server.use(
+    http.get("/api/v1/search/recreation-areas/coverage", () => HttpResponse.json([])),
+    // The header and the Configuration card name the places a scan watches.
+    http.get("/api/v1/search/recreation-areas/resolve", () => HttpResponse.json([])),
+    http.get("/api/v1/search/campgrounds/resolve", () => HttpResponse.json([])),
+  );
 });
 
 const scan4: Scan = {
@@ -151,7 +156,7 @@ describe("ScanDetailPanel", () => {
   it.each([
     ["/scans/4", "Overview"],
     ["/scans/4/results", "Results"],
-    ["/scans/4/runs", "Run History"],
+    ["/scans/4/runs", "Run history"],
     ["/scans/4/settings", "Settings"],
   ])("opens %s on the %s tab", async (path, tab) => {
     stubScan4();
@@ -176,7 +181,7 @@ describe("ScanDetailPanel", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/scans/4/results");
     expect(selectedTab()).toHaveTextContent("Results");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Run History" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Run history" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/scans/4/runs");
 
     await userEvent.click(screen.getByRole("tab", { name: "Overview" }));

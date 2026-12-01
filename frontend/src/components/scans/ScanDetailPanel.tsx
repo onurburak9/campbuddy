@@ -14,7 +14,7 @@ import { SCAN_PATH_PATTERN, parseScanTab, scanPath, type ScanTab } from "../../l
 const TABS: { id: ScanTab; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "results", label: "Results" },
-  { id: "runs", label: "Run History" },
+  { id: "runs", label: "Run history" },
   { id: "settings", label: "Settings" },
 ];
 
@@ -33,11 +33,13 @@ export function ScanDetailPanel({ scanId, onDeleted }: { scanId: number; onDelet
 
   return (
     <section className="flex flex-1 flex-col overflow-hidden">
-      <ScanDetailHeader scan={scan} onDeleted={onDeleted} onEdit={() => setActiveTab("settings")} />
-      <div className="px-4 md:px-6">
-        <Tabs tabs={TABS} active={activeTab} onChange={(id) => setActiveTab(id as ScanTab)} />
+      <div className="space-y-[18px] px-4 pt-5 md:px-7 md:pt-[22px]">
+        <ScanDetailHeader scan={scan} tab={activeTab} onDeleted={onDeleted} onEdit={() => setActiveTab("settings")} />
+        <div className="overflow-x-auto">
+          <Tabs label="Scan sections" tabs={TABS} active={activeTab} onChange={(id) => setActiveTab(id as ScanTab)} />
+        </div>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 py-5 md:px-6" key={scan.id}>
+      <div className="flex-1 overflow-y-auto px-4 pb-8 pt-4 md:px-7" key={scan.id}>
         {activeTab === "overview" && <OverviewTab scan={scan} />}
         {activeTab === "results" && <ResultsTab scanId={scan.id} />}
         {activeTab === "runs" && <RunHistoryTab scanId={scan.id} />}
