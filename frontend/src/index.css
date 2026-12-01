@@ -91,7 +91,7 @@
   }
 
   body {
-    @apply bg-page text-ink antialiased;
+    @apply bg-page font-display text-ink antialiased;
   }
 }
 
