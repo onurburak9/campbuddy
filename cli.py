@@ -203,7 +203,7 @@ def prune_scans():
 @click.argument("scan_id", type=int)
 def test_notify(scan_id: int):
     """Send a test notification for a scan."""
-    from datetime import date
+    from datetime import date, timedelta
     from core.notifier import notify_available, NotificationPayload
     factory, settings = get_factory()
     with get_db(factory) as db:
@@ -215,8 +215,8 @@ def test_notify(scan_id: int):
             facility_name="TEST — Upper Pines Campground",
             site_name="42",
             campsite_type="STANDARD NONELECTRIC",
-            booking_date=date(2026, 7, 4),
-            booking_end_date=date(2026, 7, 7),
+            booking_date=date.today() + timedelta(days=30),
+            booking_end_date=date.today() + timedelta(days=33),
             booking_url="https://www.recreation.gov/camping/campsites/99999",
             cart_added=False,
             nights=3,
