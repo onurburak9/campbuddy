@@ -35,7 +35,8 @@ describe("HomeRoute", () => {
   it("shows the landing page when unauthenticated", async () => {
     server.use(http.get("/api/v1/auth/me", () => new HttpResponse(null, { status: 401 })));
     renderHome();
-    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Sold-out campsite?"));
+    // The landing headline depends on day/night mode; either one means the landing page rendered.
+    await waitFor(() => expect(screen.getByRole("heading", { level: 1 })).toHaveAccessibleName(/Less refreshing|Close the tab/));
     expect(screen.queryByText("dashboard")).not.toBeInTheDocument();
   });
 

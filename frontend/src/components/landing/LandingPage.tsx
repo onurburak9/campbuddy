@@ -1,29 +1,25 @@
 import { LandingNav } from "./LandingNav";
 import { Hero } from "./Hero";
-import { Problem } from "./Problem";
 import { HowItWorks } from "./HowItWorks";
-import { Features } from "./Features";
-import { Roadmap } from "./Roadmap";
-import { Faq } from "./Faq";
+import { HowWeCamp } from "./HowWeCamp";
 import { FinalCta } from "./FinalCta";
 import { LandingFooter } from "./LandingFooter";
+import { useDayNight } from "./dayNight";
 
 /**
- * Public marketing page shown at "/" to logged-out visitors. Always rendered in
- * its own light palette (the dark section is designed in), independent of the
- * dashboard's theme toggle.
+ * Public page at "/" for logged-out visitors. The whole page follows its own
+ * day/night toggle (default: the visitor's clock). It is independent of the
+ * dashboard's theme. Design: docs/superpowers/specs/2026-12-01-landing-page-redesign-design.md
  */
 export function LandingPage() {
+  const [night, setNight] = useDayNight();
   return (
-    <div className="min-h-screen bg-sand-50 text-stone-900">
-      <LandingNav />
+    <div className="landing relative min-h-screen font-display" data-mode={night ? "night" : "day"}>
+      <LandingNav overlay toggle={{ night, onChange: setNight }} />
       <main>
-        <Hero />
-        <Problem />
+        <Hero night={night} />
         <HowItWorks />
-        <Features />
-        <Roadmap />
-        <Faq />
+        <HowWeCamp />
         <FinalCta />
       </main>
       <LandingFooter />

@@ -1,22 +1,23 @@
 import { Link } from "react-router-dom";
-import { COMPANY } from "./content";
-import { Logo } from "./Decor";
+import { COMPANY, FOOTER } from "./content";
+import { TentGlyph } from "./icons";
 
 export function LandingFooter() {
   return (
-    <footer className="border-t border-forest-900/10 bg-sand-100">
-      <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 text-sm text-stone-600 sm:flex-row sm:items-center sm:px-6">
-        <div className="flex items-center gap-3">
-          <Logo className="h-7 w-7" />
+    <footer className="border-t" style={{ borderColor: "var(--chipline)" }}>
+      <div className="lp-soft mx-auto flex max-w-5xl flex-col gap-5 px-[18px] py-10 text-sm md:flex-row md:items-center md:px-7">
+        <div className="flex items-center gap-2.5">
+          <TentGlyph className="h-5 w-5" />
           <span>
-            <span className="font-display font-bold text-forest-900">CampBuddy</span> is built by {COMPANY.name}.
+            <span className="font-display font-bold" style={{ color: "var(--ink)" }}>CampBuddy</span> is built by {COMPANY.name}.
+            {" "}{FOOTER.notAffiliated}
           </span>
         </div>
-        <nav className="flex flex-wrap gap-x-6 gap-y-2 sm:ml-auto" aria-label="Footer">
-          <a href={`mailto:${COMPANY.email}`} className="hover:text-forest-700">{COMPANY.email}</a>
-          <Link to="/privacy" className="hover:text-forest-700">Privacy</Link>
-          <Link to="/login" className="hover:text-forest-700">Log in</Link>
-          <span className="text-stone-400">© {new Date().getFullYear()} {COMPANY.name}</span>
+        <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 md:ml-auto">
+          <a href={`mailto:${COMPANY.email}`} className="hover:underline">{COMPANY.email}</a>
+          <Link to="/privacy" className="hover:underline">Privacy</Link>
+          <Link to="/login" className="hover:underline">Log in</Link>
+          <span>© {new Date().getFullYear()} {COMPANY.name}</span>
         </nav>
       </div>
     </footer>

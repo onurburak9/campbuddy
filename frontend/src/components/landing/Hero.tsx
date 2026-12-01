@@ -1,54 +1,59 @@
+import { Suspense, lazy } from "react";
 import { Link } from "react-router-dom";
 import { HERO } from "./content";
-import { Topo } from "./Decor";
-import { LiveScanCard } from "./LiveScanCard";
 
-export function Hero() {
+// three.js lands in its own chunk; the text and buttons paint without it.
+const CampsiteScene = lazy(() => import("./scene/CampsiteScene"));
+
+function Headline({ night }: { night: boolean }) {
+  const line = (lines: string[], active: boolean) => (
+    <span
+      aria-hidden={!active}
+      className={`[grid-area:1/1] md:whitespace-nowrap transition-opacity duration-[800ms] ease-out motion-safe:transition-[opacity,transform] ${
+        active ? "opacity-100" : "opacity-0 motion-safe:translate-y-1.5"
+      }`}
+    >
+      {lines[0]}
+      <br />
+      {lines[1]}
+    </span>
+  );
   return (
-    <section id="top" className="relative overflow-hidden">
-      <Topo className="text-forest-700/[0.07]" />
-      <div className="relative mx-auto grid max-w-6xl items-center gap-16 px-4 pb-24 pt-14 sm:px-6 md:pt-20 lg:grid-cols-[1.1fr_1fr]">
-        <div>
-          <p className="inline-flex items-center gap-2 rounded-full border border-forest-700/15 bg-white/70 px-3 py-1 font-code text-xs text-forest-700">
-            <span className="h-1.5 w-1.5 rounded-full bg-forest-500 motion-safe:animate-pulse" />
-            {HERO.eyebrow}
-          </p>
-          <h1 className="mt-6 font-display text-5xl font-extrabold leading-[1.02] tracking-tight text-forest-900 sm:text-6xl lg:text-7xl">
-            {HERO.title[0]}
-            <br />
-            <span className="relative whitespace-nowrap text-campfire-500">
-              {HERO.title[1]}
-              <svg className="absolute -bottom-2 left-0 w-full text-campfire-300" viewBox="0 0 300 12" preserveAspectRatio="none" aria-hidden>
-                <path d="M2 9 Q75 1 150 7 T298 5" fill="none" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
-              </svg>
-            </span>
-          </h1>
-          <p className="mt-7 max-w-xl text-lg leading-relaxed text-stone-600">{HERO.subtitle}</p>
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link
-              to="/register"
-              className="rounded-xl bg-campfire-500 px-6 py-3.5 font-semibold text-white shadow-lg shadow-campfire-500/25 transition-all hover:-translate-y-0.5 hover:bg-campfire-600"
-            >
-              {HERO.primaryCta} →
+    <h1 className="my-3.5 grid font-display text-[40px] font-[780] leading-[0.98] tracking-[-0.035em] md:my-[18px] md:text-[clamp(40px,5.4vw,72px)]">
+      {line(HERO.headline.day, !night)}
+      {line(HERO.headline.night, night)}
+    </h1>
+  );
+}
+
+export function Hero({ night }: { night: boolean }) {
+  return (
+    <section id="top" className="relative overflow-hidden" style={{ minHeight: "max(600px, 100svh)" }}>
+      <Suspense fallback={null}>
+        <CampsiteScene night={night} />
+      </Suspense>
+      {/* Clicks and drags fall through to the scene except on the links. */}
+      <div className="pointer-events-none relative z-10 flex min-h-[inherit] items-start px-[18px] pt-[78px] md:items-center md:px-[6vw] md:pt-0">
+        <div className="max-w-none md:max-w-[460px]">
+          <p className="lp-soft font-code text-xs uppercase tracking-[0.07em]">{HERO.eyebrow}</p>
+          <Headline night={night} />
+          <p className="lp-soft mb-[18px] max-w-[400px] text-[15.5px] leading-[1.45] md:mb-[26px] md:text-lg">{HERO.sentence}</p>
+          <div className="pointer-events-auto flex flex-wrap gap-3">
+            <Link to="/register" className="lp-btn-primary rounded-full px-[22px] py-[13px] text-[15px] font-bold">
+              {HERO.primaryCta}
             </Link>
-            <a
-              href="#how-it-works"
-              className="rounded-xl border border-forest-900/15 bg-white px-6 py-3.5 font-semibold text-forest-900 transition-colors hover:border-forest-700/40"
-            >
+            <a href="#how-it-works" className="lp-chip rounded-full px-[22px] py-[13px] text-[15px] font-bold">
               {HERO.secondaryCta}
             </a>
           </div>
-          <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-stone-500">
-            {HERO.trust.map((t) => (
-              <li key={t} className="flex items-center gap-1.5">
-                <span className="text-forest-500">✓</span>
-                {t}
-              </li>
-            ))}
+          <ul className="lp-soft mt-6 hidden gap-[18px] text-[13.5px] md:flex">
+            {HERO.rules.map((r) => <li key={r} className="lp-dot">{r}</li>)}
           </ul>
         </div>
-        <LiveScanCard />
       </div>
+      <p className="lp-soft pointer-events-none absolute bottom-[18px] left-1/2 z-10 hidden -translate-x-1/2 text-xs md:block [@media(pointer:coarse)]:hidden">
+        {HERO.dragHint}
+      </p>
     </section>
   );
 }
