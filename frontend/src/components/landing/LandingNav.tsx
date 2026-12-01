@@ -1,32 +1,26 @@
 import { Link } from "react-router-dom";
-import { MoonIcon, SunIcon, TentGlyph } from "./icons";
+import { MoonIcon, SunIcon, TentGlyph } from "../ui/icons";
+import { Segmented, type SegmentedOption } from "../ui/Segmented";
 
 interface DayNightToggleProps {
   night: boolean;
   onChange: (night: boolean) => void;
 }
 
+const DAY_NIGHT: SegmentedOption<"day" | "night">[] = [
+  { value: "day", label: "Day", icon: SunIcon },
+  { value: "night", label: "Night", icon: MoonIcon },
+];
+
 export function DayNightToggle({ night, onChange }: DayNightToggleProps) {
-  const button = (isNight: boolean, label: string, Icon: typeof SunIcon) => {
-    const active = night === isNight;
-    return (
-      <button
-        type="button"
-        aria-pressed={active}
-        onClick={() => onChange(isNight)}
-        className="flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-[13px] font-semibold transition-colors duration-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-campfire-300 md:px-3.5"
-        style={active ? { backgroundColor: "var(--toggle-on-bg)", color: "var(--toggle-on-fg)" } : undefined}
-      >
-        <Icon className="h-[15px] w-[15px]" />
-        <span className="sr-only md:not-sr-only">{label}</span>
-      </button>
-    );
-  };
   return (
-    <div role="group" aria-label="Day or night" className="lp-chip flex rounded-full p-1 transition-colors duration-[900ms]">
-      {button(false, "Day", SunIcon)}
-      {button(true, "Night", MoonIcon)}
-    </div>
+    <Segmented
+      label="Day or night"
+      options={DAY_NIGHT}
+      value={night ? "night" : "day"}
+      onChange={(mode) => onChange(mode === "night")}
+      iconsOnPhone
+    />
   );
 }
 

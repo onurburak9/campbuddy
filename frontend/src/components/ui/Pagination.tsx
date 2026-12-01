@@ -20,7 +20,7 @@ export function Pagination({ page, hasNext, totalPages, onPrev, onNext }: Props)
       >
         ← Prev
       </Button>
-      <span className="justify-self-center text-sm text-stone-500 dark:text-[#888]">
+      <span className="justify-self-center text-sm text-soft">
         {totalPages != null ? `Page ${page} of ${totalPages}` : `Page ${page}`}
       </span>
       {hasNext && (

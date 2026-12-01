@@ -19,3 +19,21 @@ describe("Input", () => {
     expect(screen.getByTitle("Quick picks overwrite this")).toHaveAttribute("aria-hidden", "true");
   });
 });
+
+describe("Input field", () => {
+  it("is named by its label and styled from tokens", () => {
+    render(<Input label="Email" defaultValue="camper@example.com" />);
+    const input = screen.getByLabelText("Email");
+    expect(input).toHaveValue("camper@example.com");
+    expect(input).toHaveClass("bg-raised", "border-control", "text-ink");
+    expect(input).not.toHaveAttribute("aria-invalid");
+  });
+
+  it("describes an error without folding it into the field's name", () => {
+    render(<Input label="Telegram chat id" error="A chat id is only digits." />);
+    const input = screen.getByRole("textbox", { name: "Telegram chat id" });
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(input).toHaveAccessibleDescription("A chat id is only digits.");
+    expect(input).toHaveClass("border-warn");
+  });
+});

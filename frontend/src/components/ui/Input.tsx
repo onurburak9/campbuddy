@@ -1,5 +1,15 @@
-import { type InputHTMLAttributes } from "react";
+import { useId, type InputHTMLAttributes } from "react";
 import { cn } from "../../lib/cn";
+
+/** Shared by Input and Select so every field looks the same. */
+export const fieldClasses = cn(
+  "w-full rounded-xl border-[1.5px] border-control bg-raised px-3.5 py-2.5 font-display text-[15px] text-ink",
+  "placeholder:text-soft outline-none transition-colors",
+  "focus-visible:border-ink focus-visible:ring-2 focus-visible:ring-focus",
+  "disabled:cursor-not-allowed disabled:opacity-50"
+);
+
+export const labelClasses = "mb-1.5 flex items-center gap-1 font-display text-[13px] font-[650] text-ink";
 
 interface Props extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
@@ -8,35 +18,38 @@ interface Props extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 export function Input({ label, error, hint, className, id, ...rest }: Props) {
+  const errorId = useId();
   return (
-    <label className="block">
-      {label && (
-        <span className="mb-1 flex items-center gap-1 text-sm text-stone-600 dark:text-[#888]">
-          {label}
-          {hint && (
-            <span
-              // Decorative: keeps the "i" out of the field's accessible name.
-              aria-hidden
-              title={hint}
-              className="inline-flex h-3.5 w-3.5 shrink-0 cursor-help items-center justify-center rounded-full border border-stone-400 text-[10px] leading-none text-stone-500 dark:border-[#555] dark:text-[#888]"
-            >
-              i
-            </span>
-          )}
-        </span>
-      )}
-      <input
-        id={id}
-        className={cn(
-          "w-full rounded-md border bg-white px-3 py-2 text-sm text-stone-900 outline-none",
-          "border-sand-200 focus:border-forest-600 focus:ring-1 focus:ring-forest-600",
-          "dark:border-[#222] dark:bg-[#1A1A1A] dark:text-[#EEE]",
-          error && "border-[#DC2626]",
-          className
+    <div>
+      <label className="block">
+        {label && (
+          <span className={labelClasses}>
+            {label}
+            {hint && (
+              <span
+                // Decorative: keeps the "i" out of the field's accessible name.
+                aria-hidden
+                title={hint}
+                className="inline-flex h-3.5 w-3.5 shrink-0 cursor-help items-center justify-center rounded-full border border-control text-[10px] leading-none text-soft"
+              >
+                i
+              </span>
+            )}
+          </span>
         )}
-        {...rest}
-      />
-      {error && <span className="mt-1 block text-sm text-[#DC2626]">{error}</span>}
-    </label>
+        <input
+          id={id}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+          className={cn(fieldClasses, error && "border-warn", className)}
+          {...rest}
+        />
+      </label>
+      {error && (
+        <p id={errorId} className="mt-1.5 text-[13px] text-warn">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { COMPANY, FOOTER } from "./content";
-import { TentGlyph } from "./icons";
+import { TentGlyph } from "../ui/icons";
 
 export function LandingFooter() {
   return (
@@ -16,6 +16,7 @@ export function LandingFooter() {
         <nav aria-label="Footer" className="flex flex-wrap gap-x-6 gap-y-2 md:ml-auto">
           <a href={`mailto:${COMPANY.email}`} className="hover:underline">{COMPANY.email}</a>
           <Link to="/privacy" className="hover:underline">Privacy</Link>
+          <Link to="/design" className="hover:underline">Design</Link>
           <Link to="/login" className="hover:underline">Log in</Link>
           <span>© {new Date().getFullYear()} {COMPANY.name}</span>
         </nav>
