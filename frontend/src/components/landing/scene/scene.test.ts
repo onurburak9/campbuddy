@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DAY, NIGHT, mix, smoothstep, stepMode, MODE_TRANSITION_S } from "./params";
-import { ARC_NARROW, ARC_WIDE, MOON_THETA, SUN_THETA, arcPoint, arcVisibility } from "./sky";
+import { ARC_NARROW, ARC_WIDE, arcPoint, arcVisibility } from "./sky";
 import { NARROW_PX, sceneLayout } from "./layout";
 import {
   CARVE_DEPTH, ISLAND_RADIUS, baseHeight, distToStream, hash3, heightAt, mulberry32,
@@ -51,27 +51,34 @@ describe("day/night parameters", () => {
 });
 
 describe("sun and moon arc", () => {
+  const ARCS = [ARC_WIDE, ARC_NARROW];
+
   it("the body that is up is fully visible", () => {
-    expect(arcVisibility(SUN_THETA.day)).toBe(1);
-    expect(arcVisibility(MOON_THETA.night)).toBe(1);
+    for (const arc of ARCS) {
+      expect(arcVisibility(arc.sun.day)).toBe(1);
+      expect(arcVisibility(arc.moon.night)).toBe(1);
+    }
   });
 
   it("the body that has set is hidden", () => {
-    expect(arcVisibility(SUN_THETA.night)).toBe(0);
-    expect(arcVisibility(MOON_THETA.day)).toBe(0);
+    for (const arc of ARCS) {
+      expect(arcVisibility(arc.sun.night)).toBe(0);
+      expect(arcVisibility(arc.moon.day)).toBe(0);
+    }
   });
 
   it("a setting body fades on the way down", () => {
-    const mid = SUN_THETA.day + (SUN_THETA.night - SUN_THETA.day) * 0.35;
+    const { sun } = ARC_WIDE;
+    const mid = sun.day + (sun.night - sun.day) * 0.35;
     const v = arcVisibility(mid);
     expect(v).toBeGreaterThan(0);
     expect(v).toBeLessThan(1);
   });
 
   it("the risen body sits higher than the set one", () => {
-    for (const arc of [ARC_WIDE, ARC_NARROW]) {
-      expect(arcPoint(arc, SUN_THETA.day)[1]).toBeGreaterThan(arcPoint(arc, SUN_THETA.night)[1]);
-      expect(arcPoint(arc, MOON_THETA.night)[1]).toBeGreaterThan(arcPoint(arc, MOON_THETA.day)[1]);
+    for (const arc of ARCS) {
+      expect(arcPoint(arc, arc.sun.day)[1]).toBeGreaterThan(arcPoint(arc, arc.sun.night)[1]);
+      expect(arcPoint(arc, arc.moon.night)[1]).toBeGreaterThan(arcPoint(arc, arc.moon.day)[1]);
     }
   });
 
@@ -99,6 +106,7 @@ describe("layout", () => {
     expect(l.pixelRatioCap).toBeLessThan(2);
     expect(l.shadowMapSize).toBeLessThan(2048);
     expect(l.arc).toBe(ARC_NARROW);
+    expect(l.cloudOffset[1]).toBeLessThan(0); // clouds drop below the buttons
   });
 
   it("the breakpoint is exclusive", () => {

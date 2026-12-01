@@ -9,7 +9,7 @@ function Headline({ night }: { night: boolean }) {
   const line = (lines: string[], active: boolean) => (
     <span
       aria-hidden={!active}
-      className={`[grid-area:1/1] transition-opacity duration-[800ms] ease-out motion-safe:transition-[opacity,transform] ${
+      className={`[grid-area:1/1] md:whitespace-nowrap transition-opacity duration-[800ms] ease-out motion-safe:transition-[opacity,transform] ${
         active ? "opacity-100" : "opacity-0 motion-safe:translate-y-1.5"
       }`}
     >

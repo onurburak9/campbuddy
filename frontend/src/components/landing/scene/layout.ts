@@ -16,11 +16,13 @@ export interface SceneLayout {
   pixelRatioCap: number;
   shadowMapSize: number;
   arc: Arc;
+  /** Shift of the cloud band in the sky backdrop; on phones it drops below the buttons. */
+  cloudOffset: [number, number, number];
 }
 
 export function sceneLayout(width: number, height: number): SceneLayout {
   const narrow = width < NARROW_PX;
   return narrow
-    ? { narrow, distance: 44, offsetX: 0, offsetY: -height * 0.17, pixelRatioCap: 1.5, shadowMapSize: 1024, arc: ARC_NARROW }
-    : { narrow, distance: 31, offsetX: -width * 0.19, offsetY: 0, pixelRatioCap: 2, shadowMapSize: 2048, arc: ARC_WIDE };
+    ? { narrow, distance: 44, offsetX: 0, offsetY: -height * 0.17, pixelRatioCap: 1.5, shadowMapSize: 1024, arc: ARC_NARROW, cloudOffset: [0, -8, -16] }
+    : { narrow, distance: 31, offsetX: -width * 0.19, offsetY: 0, pixelRatioCap: 2, shadowMapSize: 2048, arc: ARC_WIDE, cloudOffset: [0, 0, 0] };
 }

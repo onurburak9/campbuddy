@@ -5,7 +5,7 @@ import {
   CARVE_DEPTH, baseHeight, distToStream, hash3, heightAt, mulberry32, radialFraction, radiusAt,
   streamCurve, waterLevel,
 } from "./geometry";
-import { MOON_THETA, SUN_THETA, arcPoint, arcVisibility, type Arc } from "./sky";
+import { arcPoint, arcVisibility, type Arc } from "./sky";
 import { sceneLayout } from "./layout";
 
 export interface SceneOptions {
@@ -452,8 +452,8 @@ export function createCampsiteScene(canvas: HTMLCanvasElement, options: SceneOpt
     waterMat.opacity = L(DAY.waterOpacity, NIGHT.waterOpacity);
     renderer.toneMappingExposure = L(DAY.exposure, NIGHT.exposure);
     sparkMat.uniforms.uGlow.value = L(DAY.sparkGlow, NIGHT.sparkGlow);
-    placeOnArc(sunDisc, L(SUN_THETA.day, SUN_THETA.night));
-    placeOnArc(moonDisc, L(MOON_THETA.day, MOON_THETA.night));
+    placeOnArc(sunDisc, L(arc.sun.day, arc.sun.night));
+    placeOnArc(moonDisc, L(arc.moon.day, arc.moon.night));
   }
   applyMode(modeK);
 
@@ -533,6 +533,7 @@ export function createCampsiteScene(canvas: HTMLCanvasElement, options: SceneOpt
       camera.updateProjectionMatrix();
       sparkMat.uniforms.uScale.value = height * renderer.getPixelRatio();
       arc = layout.arc;
+      clouds.position.set(...layout.cloudOffset);
       applyMode(modeK);
       if (!running) renderer.render(scene, camera);
     },

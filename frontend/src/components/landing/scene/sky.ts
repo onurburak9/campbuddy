@@ -8,16 +8,27 @@ export interface Arc {
   cy: number;
   cz: number;
   r: number;
+  /** Angles (radians) along the arc for each body, by mode. */
+  sun: { day: number; night: number };
+  moon: { day: number; night: number };
 }
 
-/** Desktop: risen sun at ~83% across / 19% down, risen moon at ~62% / 14%. */
-export const ARC_WIDE: Arc = { cx: -1, cy: -18, cz: -28, r: 18 };
-/** Phones: the text takes the top of the hero, so the arc sits lower and nearer the island. */
-export const ARC_NARROW: Arc = { cx: 0, cy: -20, cz: -28, r: 16 };
-
-/** Angles (radians) along the arc for each body, by mode. */
-export const SUN_THETA = { day: 1.1, night: -0.4 };
-export const MOON_THETA = { day: 3.55, night: 1.7 };
+/** Desktop (1200×800): risen sun at ~83% across / 19% down, risen moon at ~62% / 14%. */
+export const ARC_WIDE: Arc = {
+  cx: -1, cy: -18, cz: -28, r: 18,
+  sun: { day: 1.1, night: -0.4 },
+  moon: { day: 3.55, night: 1.7 },
+};
+/**
+ * Phones (390×844): the text fills the top of the hero, so the bodies rise
+ * into the gap above the island, right of centre (sun ~78% / 45%, moon
+ * ~68% / 44%), and sit farther back so they read smaller.
+ */
+export const ARC_NARROW: Arc = {
+  cx: 5, cy: -28, cz: -50, r: 18,
+  sun: { day: 1.45, night: -0.4 },
+  moon: { day: 3.55, night: 1.6 },
+};
 
 export function arcPoint(arc: Arc, theta: number): [number, number, number] {
   return [arc.cx + arc.r * Math.cos(theta), arc.cy + arc.r * Math.sin(theta), arc.cz];

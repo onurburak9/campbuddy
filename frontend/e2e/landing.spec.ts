@@ -8,7 +8,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function openIn(page: Page, mode: "day" | "night") {
-  await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [MODE_KEY, mode]);
+  // Seed only once, so a reload keeps whatever the visitor chose since.
+  await page.addInitScript(([key, value]) => {
+    if (!window.localStorage.getItem(key)) window.localStorage.setItem(key, value);
+  }, [MODE_KEY, mode]);
   await page.goto("/");
 }
 
@@ -41,7 +44,8 @@ test("the day/night toggle switches the page and the headline", async ({ page })
 test("the campsite scene renders in the hero", async ({ page }) => {
   await openIn(page, "night");
   const canvas = page.locator("#top canvas");
-  await expect(canvas).toBeVisible();
+  // The dev server compiles the three.js chunk on first request.
+  await expect(canvas).toBeVisible({ timeout: 20_000 });
   const box = await canvas.boundingBox();
   expect(box!.width).toBeGreaterThan(300);
   expect(box!.height).toBeGreaterThan(300);
@@ -63,6 +67,6 @@ test.describe("on a phone", () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow).toBeLessThanOrEqual(0);
     // Touch screens give swipes back to the page instead of rotating the island.
-    await expect(page.locator("#top canvas")).toHaveCSS("touch-action", "pan-y");
+    await expect(page.locator("#top canvas")).toHaveCSS("touch-action", "pan-y", { timeout: 20_000 });
   });
 });
