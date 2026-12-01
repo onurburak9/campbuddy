@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useLocation } from "react-router-dom";
 import { feedback } from "../../api/feedback";
 import { Button } from "../ui/Button";
+import { fieldClasses } from "../ui/Input";
 import { cn } from "../../lib/cn";
 
 type Status = "idle" | "submitting" | "success" | "error";
@@ -28,11 +30,13 @@ export function FeedbackWidget({ className = "flex h-8 w-8" }: { className?: str
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [status, setStatus] = useState<Status>("idle");
+  const trigger = useRef<HTMLButtonElement>(null);
 
   const close = () => {
     setOpen(false);
     setMessage("");
     setStatus("idle");
+    trigger.current?.focus();
   };
 
   const submit = async () => {
@@ -50,6 +54,7 @@ export function FeedbackWidget({ className = "flex h-8 w-8" }: { className?: str
   return (
     <>
       <button
+        ref={trigger}
         type="button"
         aria-label="Send feedback"
         title="Send feedback"
@@ -62,49 +67,94 @@ export function FeedbackWidget({ className = "flex h-8 w-8" }: { className?: str
         <FeedbackIcon className="h-5 w-5" />
       </button>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-md border border-sand-200 bg-white p-4 dark:border-[#222] dark:bg-[#1A1A1A]">
-            <h2 className="mb-2 text-sm font-medium text-stone-900 dark:text-[#EEE]">Send feedback</h2>
-            {status === "success" ? (
-              <p className="text-sm text-forest-600">Thanks — filed!</p>
-            ) : (
-              <>
-                <textarea
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  rows={4}
-                  placeholder="What's going on?"
-                  disabled={status === "submitting"}
-                  className={cn(
-                    "w-full rounded-md border bg-white px-3 py-2 text-sm text-stone-900 outline-none",
-                    "border-sand-200 focus:border-forest-600 focus:ring-1 focus:ring-forest-600",
-                    "dark:border-[#222] dark:bg-[#1A1A1A] dark:text-[#EEE]"
-                  )}
-                />
-                <p className="mt-1 text-xs text-stone-500 dark:text-[#888]">
-                  Posted to our public GitHub issue tracker without your email. Please don’t include personal details.
-                </p>
-                {status === "error" && (
-                  <p className="mt-1 text-sm text-[#DC2626]">Couldn't send feedback, try again.</p>
-                )}
-                <div className="mt-3 flex justify-end gap-2">
-                  <Button variant="ghost" size="sm" onClick={close} disabled={status === "submitting"}>
-                    Cancel
-                  </Button>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={submit}
-                    disabled={status === "submitting" || !message.trim()}
-                  >
-                    {status === "submitting" ? "Sending…" : "Send"}
-                  </Button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
+        <FeedbackDialog
+          message={message}
+          status={status}
+          onMessage={setMessage}
+          onSubmit={submit}
+          onClose={close}
+        />
       )}
     </>
+  );
+}
+
+/**
+ * Rendered into <body> through a portal. The button sits in the sidebar, which
+ * slides with a CSS transform, and a transformed ancestor would trap a
+ * `position: fixed` dialog inside the 64px rail.
+ */
+function FeedbackDialog({
+  message,
+  status,
+  onMessage,
+  onSubmit,
+  onClose,
+}: {
+  message: string;
+  status: Status;
+  onMessage: (m: string) => void;
+  onSubmit: () => void;
+  onClose: () => void;
+}) {
+  const titleId = useId();
+  const busy = status === "submitting";
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !busy) onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 font-display">
+      <div
+        data-testid="feedback-backdrop"
+        aria-hidden
+        className="absolute inset-0 bg-black/40"
+        onClick={busy ? undefined : onClose}
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="relative w-full max-w-md rounded-[18px] border border-line bg-surface p-5 text-ink shadow-xl"
+      >
+        <h2 id={titleId} className="mb-3 text-lg font-bold tracking-[-0.01em]">
+          Send feedback
+        </h2>
+        {status === "success" ? (
+          <p className="text-sm text-good">Thanks, it's filed.</p>
+        ) : (
+          <>
+            <textarea
+              value={message}
+              onChange={(e) => onMessage(e.target.value)}
+              rows={4}
+              autoFocus
+              aria-label="Your feedback"
+              placeholder="What's going on?"
+              disabled={busy}
+              className={cn(fieldClasses, "resize-y")}
+            />
+            <p className="mt-2 text-[12.5px] leading-snug text-soft">
+              Posted to our public GitHub issue tracker without your email. Please don’t include personal details.
+            </p>
+            {status === "error" && <p className="mt-2 text-sm text-warn">Couldn't send feedback, try again.</p>}
+            <div className="mt-4 flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={onClose} disabled={busy}>
+                Cancel
+              </Button>
+              <Button variant="primary" size="sm" onClick={onSubmit} disabled={busy || !message.trim()}>
+                {busy ? "Sending…" : "Send"}
+              </Button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>,
+    document.body
   );
 }
