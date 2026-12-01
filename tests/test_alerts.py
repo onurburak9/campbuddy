@@ -9,6 +9,7 @@ from core.alerts import (
     digest_email,
     digest_telegram,
     format_stay,
+    scan_stopped_email,
 )
 
 BASE = "https://cb.example.com"
@@ -292,3 +293,31 @@ def test_digest_email_no_old_wording():
 def test_digest_email_subject_keeps_current_format():
     parts = digest_email([_p()], SCAN, BASE)
     assert parts.subject == "1 site available — Acorn Campground, New Hogan Lake [Jan 13-16]"
+
+
+# ---------------------------------------------------------------------------
+# Scan stopped
+# ---------------------------------------------------------------------------
+
+
+def test_scan_stopped_email_copy():
+    parts = scan_stopped_email(SCAN, BASE)
+    assert parts.subject == "Winter trip: no upcoming dates left"
+    for body in (_plain(parts.html), parts.text):
+        assert "Winter trip has been stopped because all of its search dates are now in the past." in body
+        assert "CampBuddy is not affiliated with Recreation.gov." in body
+    assert "Edit scan →" in parts.html
+    assert 'href="https://cb.example.com/scans/42/settings"' in parts.html
+    assert "https://cb.example.com/scans/42/settings" in parts.text.splitlines()
+
+
+def test_scan_stopped_email_unnamed_scan():
+    parts = scan_stopped_email(AlertScan(42, None, [], 1), BASE)
+    assert parts.subject == "Your scan: no upcoming dates left"
+    assert "None" not in parts.html and "None" not in parts.text
+
+
+def test_scan_stopped_email_escapes_scan_name():
+    parts = scan_stopped_email(AlertScan(42, "<b>me</b>", [], 1), BASE)
+    assert "&lt;b&gt;me&lt;/b&gt;" in parts.html
+    assert "<b>me</b>" not in parts.html

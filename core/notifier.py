@@ -9,7 +9,7 @@ import requests
 # NotificationPayload is re-exported: runner and cli import it from here.
 from core.alerts import (
     AlertScan, NotificationPayload, availability_email, availability_telegram, digest_email,
-    digest_telegram,
+    digest_telegram, scan_stopped_email,
 )
 from core.email_layout import build_message
 from core.pii import mask_email
@@ -61,28 +61,16 @@ def send_feedback_email(to: str, page_path: str, user_email: str, message: str, 
     logger.info("Feedback email sent to %s", mask_email(to))
 
 
-def send_scan_stopped_email(to: str, scan_name: Optional[str], settings) -> None:
-    label = scan_name or "Your scan"
-    body = (
-        f"{label} has been stopped because all of its preferred search windows are now in the past.\n\n"
-        "Edit the scan with new dates and reactivate it to keep searching.\n"
-    )
-    msg = MIMEText(body, "plain", "utf-8")
-    msg["From"] = settings.smtp_from
-    msg["To"] = to
-    msg["Subject"] = f"{label}: no upcoming dates left"
-
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
-        server.starttls()
-        server.login(settings.smtp_user, settings.smtp_password)
-        server.sendmail(settings.smtp_from, to, msg.as_string())
+def send_scan_stopped_email(to: str, scan: AlertScan, settings) -> None:
+    parts = scan_stopped_email(scan, settings.app_base_url)
+    _smtp_send(build_message(parts, settings.smtp_from, to), to, settings)
     logger.info("Scan-stopped email sent to %s", mask_email(to))
 
 
 def notify_scan_stopped(scan, settings) -> None:
     if scan.notify_via_email and scan.user.email:
         try:
-            send_scan_stopped_email(scan.user.email, scan.name, settings)
+            send_scan_stopped_email(scan.user.email, AlertScan.from_scan(scan), settings)
         except Exception as e:
             logger.error("Scan-stopped email failed: %s", e)
 

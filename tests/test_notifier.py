@@ -395,7 +395,7 @@ def test_notify_cart_results_noop_when_empty(mocker):
 def test_scan_stopped_email_explains_reason(mocker):
     mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
     instance = mock_smtp.return_value.__enter__.return_value
-    send_scan_stopped_email("to@example.com", "Yosemite trip", make_settings())
+    send_scan_stopped_email("to@example.com", AlertScan(3, "Yosemite trip", [], 1), make_settings())
     body = _decode_email_body(instance.sendmail.call_args[0][2])
     assert "Yosemite trip" in body
     assert "past" in body.lower()
@@ -404,7 +404,7 @@ def test_scan_stopped_email_explains_reason(mocker):
 def test_scan_stopped_email_uses_generic_label_when_scan_unnamed(mocker):
     mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
     instance = mock_smtp.return_value.__enter__.return_value
-    send_scan_stopped_email("to@example.com", None, make_settings())
+    send_scan_stopped_email("to@example.com", AlertScan(3, None, [], 1), make_settings())
     body = _decode_email_body(instance.sendmail.call_args[0][2])
     assert "Your scan" in body
 
@@ -414,7 +414,10 @@ def test_notify_scan_stopped_sends_email_when_enabled(mocker):
     scan = _scan(email=True)
     scan.name = "Yosemite trip"
     notify_scan_stopped(scan, MagicMock())
-    send.assert_called_once_with("u@e.com", "Yosemite trip", mocker.ANY)
+    send.assert_called_once()
+    to, alert_scan, _ = send.call_args[0]
+    assert to == "u@e.com"
+    assert alert_scan.name == "Yosemite trip" and alert_scan.id == 7
 
 
 def test_notify_scan_stopped_skips_when_email_disabled(mocker):

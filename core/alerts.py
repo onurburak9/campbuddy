@@ -348,3 +348,25 @@ def digest_email(payloads: list[NotificationPayload], scan: AlertScan, base_url:
 
     return EmailParts(subject=_digest_subject(payloads), preheader=preheader,
                       text="\n".join(text) + "\n", html=html_body)
+
+
+def scan_stopped_email(scan: AlertScan, base_url: str) -> EmailParts:
+    label = scan.name or "Your scan"
+    reason = f"{label} has been stopped because all of its search dates are now in the past."
+    next_step = "Edit the scan with new dates and reactivate it to keep searching."
+    edit_url = scan_url(base_url, scan.id, "settings")
+
+    content = (
+        heading(esc("No upcoming dates left"))
+        + para(esc(reason), margin="12px 0 0")
+        + para(esc(next_step), margin="8px 0 16px")
+        + button(edit_url, "Edit scan →")
+    )
+    footer = para(esc(NOT_AFFILIATED), size=13, muted=True)
+    text = ["No upcoming dates left", "", reason, next_step, "", "Edit scan:", edit_url, "", "--", NOT_AFFILIATED]
+    return EmailParts(
+        subject=f"{label}: no upcoming dates left",
+        preheader=f"{reason} {next_step}",
+        text="\n".join(text) + "\n",
+        html=page(f"{reason} {next_step}", content, footer),
+    )
