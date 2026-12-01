@@ -31,7 +31,10 @@ read -r GHCR_TOKEN || true   # tolerate a missing trailing newline
 [[ "$GIT_SHA" =~ ^[0-9a-f]{40}$ ]]                    || die "invalid commit sha"
 [[ "$GHCR_USER" =~ ^[A-Za-z0-9-]{1,39}(\[bot\])?$ ]]  || die "invalid github user"
 [[ -z "${EXTRA:-}" ]]                                 || die "unexpected extra input on line 1"
-[[ "$GHCR_TOKEN" =~ ^[A-Za-z0-9_]{20,255}$ ]]         || die "missing or malformed token"
+# The token's format isn't fixed (GitHub has changed it before), and it only ever
+# reaches `docker login --password-stdin`, never a command line, so just require
+# a single non-empty line without whitespace or control characters.
+[[ -n "$GHCR_TOKEN" && "$GHCR_TOKEN" != *[[:space:][:cntrl:]]* ]] || die "missing or malformed token"
 
 # One deploy at a time (CI also has a concurrency group; this covers manual runs).
 exec 9>"$LOCK"
@@ -40,7 +43,7 @@ flock -w 600 9 || die "another deploy is still running"
 logger -t campbuddy-deploy "deploy requested for ${GIT_SHA}"
 cd "$APP_DIR"
 
-as_app() { runuser -u "$APP_USER" -- "$@"; }
+as_app() { runuser -u "$APP_USER" -- env HOME="/home/$APP_USER" "$@"; }
 
 # --- update compose file/config; only commits that are on main ---------------
 as_app git fetch -q origin main
