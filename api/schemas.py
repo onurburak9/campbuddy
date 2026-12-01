@@ -219,8 +219,10 @@ class ScanResultResponse(BaseModel):
     last_seen_at: datetime
     is_available: bool
     cart_added: bool
+    cart_added_at: Optional[datetime] = None
     cart_error: Optional[str] = None
     notified: bool
+    notified_at: Optional[datetime] = None
 
     class Config:
         orm_mode = True
@@ -329,7 +331,32 @@ class AdminScanResponse(BaseModel):
     name: Optional[str]
     status: ScanStatus
     polling_interval: int
+    auto_book: bool
     created_at: datetime
+    last_run_at: Optional[datetime] = None
+    next_run_at: Optional[datetime] = None
+    # Percent of finished checks in the last 24h that went through; None without any.
+    checks_ok_24h: Optional[int] = None
+    failing: bool = False
+
+
+class CartReasonCount(BaseModel):
+    reason: str
+    count: int
+
+
+class AdminCartSummaryResponse(BaseModel):
+    days: int
+    added: int
+    failed: int
+    not_tried: int
+    reasons: List[CartReasonCount]
+
+
+class AdminConfigResponse(BaseModel):
+    grafana_url: Optional[str] = None
+    grafana_logs_datasource_uid: str
+    grafana_logs_container: str
 
 
 class AdminScanDetailResponse(ScanResponse):
