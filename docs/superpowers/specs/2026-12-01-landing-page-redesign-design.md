@@ -1,8 +1,11 @@
 # Landing Page Redesign: "Get back outside" — Design
 
 Supersedes the page structure and design language of
-[2026-10-07-public-landing-page-design.md](2026-10-07-public-landing-page-design.md).
-Its routing, domain, company and privacy-page decisions still stand.
+[2026-10-07-public-landing-page-design.md](2026-10-07-public-landing-page-design.md):
+topographic backgrounds, merit badges, the live scan log and the fixed
+palette are all retired. Its routing, domain, company and privacy-page
+decisions still stand. The [design language](#design-language) below is the
+reference for anything new on the public site.
 
 ## Intent
 
@@ -23,7 +26,8 @@ feeling.
 1. **Less screen, more trail.** We do the watching and refreshing. You hear
    from us only when a site you want opens.
 2. **You book it, always.** We never book or hold sites for you, so every
-   camper gets a fair shot. This is the same line Campnab draws: "It would
+   camper gets a fair shot. (Final wording depends on
+   [open question 1](#open-questions-for-the-owner).) This is the same line Campnab draws: "It would
    give some people an unfair advantage over others."
 3. **Easy on the parks.** We share scans across users (#102) and stay inside
    Recreation.gov's limits.
@@ -32,6 +36,146 @@ feeling.
 
 "Free for campers" is deliberately **not** a stated rule or a line on the
 page. The owner removed it.
+
+## Design language
+
+**The feel, in one line:** a quiet evening at camp, seen from a little
+distance. Warm, calm and unhurried. CampBuddy is a friend keeping watch,
+not a dashboard.
+
+### Principles
+
+1. **One living picture, then quiet.** The floating campsite is the only
+   illustration on the page. Everything else is type on sky.
+2. **Say it in one line.** Each block gets a headline and at most one
+   sentence.
+3. **Day and night are the page's two moods, not a dark-mode setting.**
+   Every surface, color and paired line of copy has a day and a night
+   version, and the toggle switches them all together.
+4. **Low-poly, flat-shaded, built from primitives.** Any future art uses the
+   same vocabulary (icons aside): faceted geometry, flat colors, no
+   textures, no outlines, no photography, no stock illustration.
+5. **Nature colors, one campfire accent.** Greens, earth and sky make up the
+   world. Campfire orange is reserved for the one thing to do (the primary
+   button) and for warmth at night.
+6. **Slow motion.** Ambient and looping, never attention-seeking. Nothing
+   bounces, and nothing slides in on scroll.
+
+### Voice
+
+- **Camper to camper:** second person, plain words, short sentences. Warm,
+  a little wry.
+- **Words from camping and keeping watch:** watch, keep watch, open, pack,
+  book, camp. Never "seamless", "powerful", "AI-powered", "unlock", or stats
+  used as decoration.
+- **Paired copy splits by mode.** Day lines are about getting out ("Less
+  refreshing. More campfires."). Night lines are about rest ("Close the
+  tab. We'll keep watch."). New paired copy follows the same split.
+- **Honest scope.** Say what we do and what you do ("You book it
+  yourself"). Never imply holds, a speed advantage or guarantees.
+- **No emoji, no exclamation marks.**
+- **"Recreation.gov"** is capitalized in prose. It's lowercase only in the
+  mono eyebrow, which is CampBuddy's "system" voice.
+
+### Typography
+
+| Role | Face | Spec |
+|------|------|------|
+| Headline | Bricolage Grotesque 780 | `clamp(40px, 5.4vw, 72px)` (40px on phones), line-height 0.98, tracking −0.035em |
+| Body | Bricolage Grotesque 400 | 18px / 1.45 (15.5px on phones), `--soft` color, measure ≤ 400px |
+| Eyebrow ("system" voice) | JetBrains Mono | 12px, uppercase, tracking 0.07em, `--soft` |
+| Brand | Bricolage Grotesque 800 | 21px, tracking −0.02em, beside the stroked tent glyph |
+| Buttons | Bricolage Grotesque 700 | 15px |
+
+### Color
+
+**Page tokens**, as CSS variables on the landing root, switched by mode:
+
+| Token | Day | Night |
+|-------|-----|-------|
+| `--ink` | `#13301F` | `#F0EFED` |
+| `--soft` | `rgba(19,48,31,.74)` | `rgba(240,239,237,.76)` |
+| `--chip` (frosted surfaces) | `rgba(255,255,255,.6)` | `rgba(11,16,36,.55)` |
+| `--chipline` (hairlines) | `rgba(19,48,31,.12)` | `rgba(240,239,237,.18)` |
+| Sky / page background | `#BFE0F7` | `#0C1230` |
+| List dot | `#4A8C61` | `#E0855F` |
+| Toggle, active segment | `#13301F` fill, `#FAF9F6` text | `#F0EFED` fill, `#0B1024` text |
+| Primary button | `#C7522A`, white text, shadow `0 8px 22px rgba(199,82,42,.35)` | same |
+
+**Scene palette:**
+- **Grass:** `#5FA463` `#68AD69` `#55985A` `#73B370`, varied per facet.
+  Lip `#4C8F53`.
+- **Earth:** stream banks `#7A5636` `#5F4128`. The underside fades from soil
+  `#7A5434` to rock `#5D5853`.
+- **Pines:** `#2E6F40` `#357A4B` `#3F8553` `#2A6439`. Trunks and logs
+  `#5B3A24`, log seat `#6B4429`.
+- **Water:** `#58AEE6`, at opacity 0.8 by day and 0.88 at night. Droplets
+  `#CFE8FF`.
+- **Camp:**
+  - tent `#E9A23B`, door `#C7522A`, ground sheet `#6B6660`, pole `#3B2A1E`
+  - stones `#8A8580`, rocks `#8E8B86` / `#7A7671`
+- **Fire:** flames `#FFD36B` `#FF9A3D` `#F2622E`. Fire light `#FF8A3D`, tent
+  light `#FFB45A`.
+- **Sky:** sun `#FFD45E` (emissive `#FFC23D`, halo `#FFE08A`), moon
+  `#F4F1E4` (halo `#AFC2FF`), clouds and stars `#FFFFFF`.
+
+**Lighting by mode:**
+
+| | Day | Night |
+|---|-----|-------|
+| Hemisphere sky / ground / intensity | `#DDEFFF` / `#6B8F5E` / 1.15 | `#2B3B6E` / `#0B1024` / 0.32 |
+| Directional color / intensity / position | `#FFF1D8` / 2.4 / (9, 14, 7) | `#9FB3FF` / 0.5 / (−9, 14, −7) |
+| Fire light intensity | 0.7 | 3.4 |
+| Tent light / tent emissive / door emissive | 0 / 0 / 0 | 1.7 / 0.42 / 1.1 |
+| Water emissive | 0 | 0.55 |
+| Stars / clouds opacity | 0 / 1 | 1 / 0 |
+| Exposure (ACES filmic) | 1.0 | 1.12 |
+
+### Shape and components
+
+- **Everything you can press is a pill** (`border-radius: 999px`):
+  - primary: campfire fill
+  - secondary: a frosted chip (`--chip` background, 1.5px `--chipline`
+    border, 6px backdrop blur)
+  - the Day/Night toggle: a frosted chip with 4px padding and a filled
+    active segment
+- **No card grids, no boxed sections, no drop-shadowed panels.** Sections
+  are separated by space.
+- **List markers** are 6px round dots in the mode's dot color.
+
+### Iconography
+
+Simple stroked line icons: 2px stroke, round caps and joins, `currentColor`.
+That covers the sun, the moon and the tent glyph. No filled icon sets, no
+emoji.
+
+### Motion
+
+- **Ambient loops:**
+  - the island breathes: ±0.14 on a 0.8 rad/s sine, plus a slight tilt
+  - auto-rotation at speed 0.45
+  - fire flicker
+  - sparks with a 1.2–2.6s life
+  - falling droplets and slow cloud drift
+- **Mode change:**
+  - the scene takes a 1.6s smoothstep
+  - page colors take 0.9s ease
+  - the headline cross-fades over 0.8s with a 6px rise
+- **No scroll-triggered entrances.**
+- **`prefers-reduced-motion`** removes the breathing and the rotation.
+
+### Layout
+
+- **Desktop:**
+  - the scene fills the hero behind the text
+  - the island is pushed right with `setViewOffset(−0.19 × width)`
+  - the text column starts 6vw from the left, max-width 460px, vertically
+    centred
+- **Phones (< 760px):**
+  - the text sits at the top (78px down, 18px gutters) and the island below
+    (`setViewOffset` −0.17 × height)
+  - the nav links collapse, and the toggle shows icons only
+- **Below the hero:** one calm column, generous space, the same two moods.
 
 ## Goals
 
