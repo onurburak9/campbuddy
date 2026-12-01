@@ -39,9 +39,9 @@ from playwright_service.browser import (
     LOGGED_IN_SELECTOR,
     LOGIN_URL,
     PASSWORD_SELECTOR,
-    STEALTH_JS,
     SUBMIT_BUTTON_NAME,
     _browser_state,
+    _channel,
     _human_type,
     _jitter,
     _new_context,
@@ -215,7 +215,10 @@ def _probe(page, email, password, submit, settle, as_macos=0):
 
     signals["captcha_nodes"] = page.evaluate(
         """() => document.querySelectorAll('[class*=captcha],[id*=captcha],iframe[src*=recaptcha],iframe[src*=hcaptcha]').length""")
-    signals["grecaptcha"] = page.evaluate("() => typeof window.grecaptcha")
+    # patchright evaluates in an isolated world by default, where the page's
+    # own globals are invisible; grecaptcha is one.
+    signals["grecaptcha"] = page.evaluate("() => typeof window.grecaptcha",
+                                          isolated_context=False)
     signals["ua"] = page.evaluate("() => navigator.userAgent")
     signals["ua_data"] = page.evaluate(
         "() => navigator.userAgentData ? navigator.userAgentData.brands : null")
@@ -281,8 +284,8 @@ def main(argv=None) -> int:
     p.add_argument("--as-macos", type=int, nargs="?", const=153, default=0,
                    metavar="MAJOR", help="present as macOS Chrome (default 153)")
     p.add_argument("--channel", default=None,
-                   help="browser build to drive, e.g. chrome "
-                        "(install first: playwright install chrome)")
+                   help="browser build to drive: chrome, or chromium for the "
+                        "bundled build (default: PLAYWRIGHT_CHANNEL, else chrome if installed)")
     p.add_argument("--profile", default=None, metavar="DIR",
                    help="persistent profile dir, so cookies and localStorage "
                         "survive between runs")
@@ -295,7 +298,7 @@ def main(argv=None) -> int:
         return 2
 
     print(f"=== Recreation.gov login diagnosis "
-          f"(channel={args.channel or 'bundled-chromium'}, "
+          f"(channel={args.channel or _channel() or 'bundled-chromium'}, "
           f"profile={args.profile or 'fresh'}) ===", flush=True)
     try:
         signals = run_in_browser_thread(lambda: _probe_in_context(
@@ -323,11 +326,10 @@ def main(argv=None) -> int:
 def _make_context(channel=None, profile_dir=None):
     """Context for the probe, optionally on a different browser build.
 
-    Playwright's bundled Chromium renders through SwiftShader under Xvfb and
-    fingerprints very differently from a real Google Chrome — which is the
-    remaining difference between the browser that gets 200 from the production
-    IP and the one that gets 400. `channel="chrome"` drives an actual Chrome
-    install; `profile_dir` keeps cookies and localStorage between runs.
+    Without `channel` the probe uses the production browser (PLAYWRIGHT_CHANNEL,
+    Google Chrome by default), so its verdict is the one add-to-cart would get.
+    `channel="chromium"` drives Playwright's bundled build instead, for an A/B
+    against it; `profile_dir` keeps cookies and localStorage between runs.
 
     The dedicated browser is deliberately never closed: browser.close() does
     not return for a headed Chromium here. shutdown_browser() reaps it through
@@ -339,16 +341,13 @@ def _make_context(channel=None, profile_dir=None):
 
     if profile_dir:
         context = playwright.chromium.launch_persistent_context(
-            profile_dir, headless=headless, channel=channel or None,
+            profile_dir, headless=headless, channel=channel or _channel(),
             args=LAUNCH_ARGS, **CONTEXT_OPTIONS)
-        context.add_init_script(STEALTH_JS)
         return context
     if channel:
         browser_ = playwright.chromium.launch(
             headless=headless, channel=channel, args=LAUNCH_ARGS)
-        context = browser_.new_context(**CONTEXT_OPTIONS)
-        context.add_init_script(STEALTH_JS)
-        return context
+        return browser_.new_context(**CONTEXT_OPTIONS)
     return _new_context(get_shared_browser())
 
 

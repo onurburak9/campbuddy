@@ -8,6 +8,7 @@ selectors the code actually drives, so a stale selector fails here.
 import json
 import re
 import logging
+from types import SimpleNamespace
 
 import pytest
 
@@ -590,10 +591,85 @@ def test_context_does_not_spoof_client_hint_headers():
     assert not any(h.startswith("sec-ch-ua") for h in headers)
 
 
-def test_context_installs_the_stealth_init_script():
+def test_context_injects_no_fingerprint_script():
+    """patchright hides automation itself; a hand-patched navigator is a tell."""
     fake = FakeBrowser()
     browser._new_context(fake)
-    assert fake.context.init_scripts == [browser.STEALTH_JS]
+    assert fake.context.init_scripts == []
+
+
+def test_context_sends_no_extra_headers():
+    fake = FakeBrowser()
+    browser._new_context(fake)
+    assert "extra_http_headers" not in fake.context.kwargs
+
+
+def test_context_uses_the_real_window_instead_of_an_emulated_viewport():
+    fake = FakeBrowser()
+    browser._new_context(fake)
+    assert fake.context.kwargs["no_viewport"] is True
+    assert "viewport" not in fake.context.kwargs
+
+
+def test_launch_drives_google_chrome_when_installed(monkeypatch, tmp_path):
+    chrome = tmp_path / "chrome"
+    chrome.touch()
+    monkeypatch.setattr(browser, "CHROME_PATH", str(chrome))
+    monkeypatch.delenv("PLAYWRIGHT_CHANNEL", raising=False)
+    p = FakePlaywright()
+    browser._launch_browser(p)
+    assert p.chromium.browser.launch_kwargs["channel"] == "chrome"
+
+
+def test_launch_falls_back_to_bundled_chromium_without_chrome(monkeypatch, tmp_path):
+    """Chrome has no linux/arm64 build, so arm64 images don't have it."""
+    monkeypatch.setattr(browser, "CHROME_PATH", str(tmp_path / "missing"))
+    monkeypatch.delenv("PLAYWRIGHT_CHANNEL", raising=False)
+    p = FakePlaywright()
+    browser._launch_browser(p)
+    assert p.chromium.browser.launch_kwargs["channel"] is None
+
+
+def test_empty_channel_forces_bundled_chromium(monkeypatch, tmp_path):
+    chrome = tmp_path / "chrome"
+    chrome.touch()
+    monkeypatch.setattr(browser, "CHROME_PATH", str(chrome))
+    monkeypatch.setenv("PLAYWRIGHT_CHANNEL", "")
+    p = FakePlaywright()
+    browser._launch_browser(p)
+    assert p.chromium.browser.launch_kwargs["channel"] is None
+
+
+def test_explicit_channel_wins(monkeypatch, tmp_path):
+    monkeypatch.setattr(browser, "CHROME_PATH", str(tmp_path / "missing"))
+    monkeypatch.setenv("PLAYWRIGHT_CHANNEL", "chrome")
+    p = FakePlaywright()
+    browser._launch_browser(p)
+    assert p.chromium.browser.launch_kwargs["channel"] == "chrome"
+
+
+def test_launch_keeps_software_webgl_on_a_gpu_less_host():
+    """Without it a GPU-less browser has no WebGL at all; patchright drops it."""
+    assert "--enable-unsafe-swiftshader" in browser.LAUNCH_ARGS
+
+
+def test_launch_does_not_duplicate_patchrights_own_flags():
+    assert "--disable-blink-features=AutomationControlled" not in browser.LAUNCH_ARGS
+
+
+def test_browser_build_names_the_channel(monkeypatch):
+    """browser_type.name reads "chromium" for Chrome too."""
+    monkeypatch.setenv("PLAYWRIGHT_CHANNEL", "chrome")
+    page = SimpleNamespace(context=SimpleNamespace(browser=SimpleNamespace(
+        browser_type=SimpleNamespace(name="chromium"), version="143.0.7499.40")))
+    assert browser._browser_build(page) == "chrome/143.0.7499.40"
+
+
+def test_browser_build_without_a_channel_names_the_engine(monkeypatch):
+    monkeypatch.setenv("PLAYWRIGHT_CHANNEL", "")
+    page = SimpleNamespace(context=SimpleNamespace(browser=SimpleNamespace(
+        browser_type=SimpleNamespace(name="chromium"), version="147.0.7727.15")))
+    assert browser._browser_build(page) == "chromium/147.0.7727.15"
 
 
 # --------------------------------------------------------------------------

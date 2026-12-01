@@ -25,7 +25,7 @@ from playwright_service.login_outcome import (
 logger = logging.getLogger(__name__)
 
 try:
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    from patchright.sync_api import TimeoutError as PlaywrightTimeout
 except ImportError:  # pragma: no cover - sidecar-only dependency
     # The app venv deliberately excludes the browser stack (camply pins pydantic
     # v1, see ADR 005), but its unit tests still import this module.
@@ -83,36 +83,25 @@ SITE_WORST_CASE_MS = (NAV_TIMEOUT_MS + H1_TIMEOUT_MS + BANNER_TIMEOUT_MS
                       + SITE_JITTER_BUDGET_MS)
 STOP_TIMEOUT_SECONDS = 30
 
-# Patches the most common headless-detection vectors. Deliberately does NOT
-# touch the user agent: overriding it while navigator.userAgentData still
-# reported the real build is what produced the "outdated browser" interstitial.
-STEALTH_JS = """
-() => {
-    Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
+# Which browser build to drive. Google Chrome is the default: Playwright's
+# bundled Chromium renders through SwiftShader under Xvfb and fingerprints
+# unlike any real visitor — the leading suspect for reCAPTCHA's "additional
+# challenge required" rejections. Chrome has no linux/arm64 build, so when the
+# variable is unset and Chrome isn't installed (arm64 images, a dev laptop) the
+# bundled Chromium is used; set it to empty to force that. Resolved here rather
+# than in entrypoint.sh because `docker compose exec` bypasses the entrypoint.
+CHANNEL_ENV_VAR = "PLAYWRIGHT_CHANNEL"
+DEFAULT_CHANNEL = "chrome"
+# Where `patchright install chrome` puts Google Chrome on Linux.
+CHROME_PATH = "/opt/google/chrome/chrome"
 
-    Object.defineProperty(navigator, 'plugins', {
-        get: () => Object.assign([1,2,3,4,5], {__proto__: PluginArray.prototype})
-    });
-
-    Object.defineProperty(navigator, 'languages', {
-        get: () => ['en-US', 'en']
-    });
-
-    window.chrome = window.chrome || {
-        runtime: {},
-        loadTimes: () => {},
-        csi: () => {},
-        app: {}
-    };
-
-    // Realistic permission query (headless returns 'denied' for notifications by default)
-    const _origQuery = navigator.permissions.query.bind(navigator.permissions);
-    navigator.permissions.query = (p) =>
-        p.name === 'notifications'
-            ? Promise.resolve({state: 'default', onchange: null})
-            : _origQuery(p);
-}
-"""
+# The driver is patchright, a patched Playwright that removes the automation
+# tells itself (Runtime.enable leak, navigator.webdriver, --enable-automation
+# and friends). There is deliberately no fingerprint-patching init script: a
+# hand-rolled navigator.plugins or permissions.query override is itself a
+# fingerprint. The user agent is not touched either — overriding it while
+# navigator.userAgentData still reported the real build is what produced the
+# "outdated browser" interstitial.
 
 
 def _jitter(lo=300, hi=900):
@@ -139,9 +128,19 @@ def _set_search_session(page, check_in: date, check_out: date) -> None:
     }}""")
 
 
+def _channel() -> str | None:
+    configured = os.getenv(CHANNEL_ENV_VAR)
+    if configured is not None:
+        return configured.strip() or None
+    return DEFAULT_CHANNEL if os.path.exists(CHROME_PATH) else None
+
+
 def _browser_build(page) -> str | None:
+    # browser_type.name reads "chromium" for Chrome too; the channel is what
+    # tells the two apart in the recgov_login stream.
     try:
-        return f"{page.context.browser.browser_type.name}/{page.context.browser.version}"
+        name = _channel() or page.context.browser.browser_type.name
+        return f"{name}/{page.context.browser.version}"
     except Exception:
         return None
 
@@ -459,30 +458,39 @@ def _add_all(page, sites: list[dict]) -> list[dict]:
     return results
 
 
+# patchright already adds --disable-blink-features=AutomationControlled and
+# strips --enable-automation. The window matches the Xvfb screen, so the site
+# renders its desktop layout (the selectors assume it).
+#
+# --enable-unsafe-swiftshader: the VPS has no GPU, and without this flag Chrome
+# exposes no WebGL at all — a far stronger bot signal than a software renderer.
+# Stock Playwright passes it by default; patchright drops it.
 LAUNCH_ARGS = [
-    "--disable-blink-features=AutomationControlled",
+    "--window-size=1440,900",
+    "--enable-unsafe-swiftshader",
     "--no-sandbox",
     "--disable-setuid-sandbox",
     "--disable-dev-shm-usage",
 ]
 
+# no_viewport: let the real window size through rather than emulating one.
+# No extra headers — Chrome sends its own Accept-Language from the locale.
 CONTEXT_OPTIONS = {
-    "viewport": {"width": 1440, "height": 900},
+    "no_viewport": True,
     "locale": "en-US",
     "timezone_id": "America/Los_Angeles",
-    "extra_http_headers": {"Accept-Language": "en-US,en;q=0.9"},
 }
 
 
 def _start_playwright():
-    from playwright.sync_api import sync_playwright
+    from patchright.sync_api import sync_playwright
 
     return sync_playwright().start()
 
 
 def _launch_browser(p):
     headless = os.getenv(HEADLESS_ENV_VAR, "false").lower() == "true"
-    return p.chromium.launch(headless=headless, args=LAUNCH_ARGS)
+    return p.chromium.launch(headless=headless, channel=_channel(), args=LAUNCH_ARGS)
 
 
 def _new_context(browser_, video_dir=None):
@@ -490,9 +498,7 @@ def _new_context(browser_, video_dir=None):
     if video_dir is not None:
         options["record_video_dir"] = str(video_dir)
         options["record_video_size"] = debug_artifacts.VIDEO_SIZE
-    context = browser_.new_context(**options)
-    context.add_init_script(STEALTH_JS)
-    return context
+    return browser_.new_context(**options)
 
 
 # One browser session (context) at a time runs on the browser thread, so the

@@ -299,7 +299,7 @@ even submit. `AUTH_REJECTED`: the request reached Recreation.gov and came back
 | `--no-submit` | probe the page without a login attempt (safe to repeat; no lockout risk) |
 | `--settle N` | seconds to watch after submit (default 60) |
 | `--as-macos [MAJOR]` | present as macOS Chrome via CDP (UA, client hints and `userAgentData` agree) |
-| `--channel chrome` | drive a real Google Chrome build instead of bundled Chromium; run `playwright install chrome` in the container first (amd64 only) |
+| `--channel chromium` | drive the bundled Chromium instead of the default Google Chrome (`PLAYWRIGHT_CHANNEL`), for an A/B against it |
 | `--profile DIR` | persistent profile, so cookies/localStorage survive between runs |
 
 #### Current status: "additional challenge required"
@@ -314,7 +314,7 @@ well); this error is what Recreation.gov does with a low score.
 |------------|--------|
 | Source IP / datacenter reputation | **Ruled out** (#78) — a real Chrome tunnelled through the droplet's own IP gets 200 |
 | Browser identity (UA, client hints) | **Ruled out** (#79) — `--as-macos` still gets 400 |
-| Bundled Chromium (SwiftShader under Xvfb) vs. real Google Chrome | **Untested** — `--channel chrome` |
+| Bundled Chromium (SwiftShader under Xvfb) vs. real Google Chrome, and Playwright's automation tells | **Untested in prod** — the sidecar now runs patchright + Google Chrome by default; run a submit diagnosis on the droplet, `--channel chromium` for the old build |
 | Fresh, unrecognised device on every run | **Untested, weaker** — `--profile` (the passing real Chrome also had a fresh profile) |
 
 Update this table when a hypothesis is tested, and remove the section once
