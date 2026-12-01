@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { loginRedirectTarget, loginUrlFor, locationPath, safeRedirectPath } from "./loginRedirect";
+import { DASHBOARD_PATH } from "./scanRoutes";
 
 describe("safeRedirectPath", () => {
   it.each([
@@ -7,6 +8,7 @@ describe("safeRedirectPath", () => {
     ["/settings", "/settings"],
     ["/admin?tab=users#top", "/admin?tab=users#top"],
     ["/", "/"],
+    ["/dashboard", "/dashboard"],
   ])("keeps the in-app path %s", (from, expected) => {
     expect(safeRedirectPath(from)).toBe(expected);
   });
@@ -23,12 +25,12 @@ describe("safeRedirectPath", () => {
     ["relative without slash", "scans/1"],
     ["empty", ""],
     ["login itself", "/login"],
-  ])("falls back to / for %s", (_label, from) => {
-    expect(safeRedirectPath(from)).toBe("/");
+  ])("falls back to the dashboard for %s", (_label, from) => {
+    expect(safeRedirectPath(from)).toBe(DASHBOARD_PATH);
   });
 
-  it.each([undefined, null, 42, { pathname: "/scans/1" }])("falls back to / for non-string %j", (from) => {
-    expect(safeRedirectPath(from)).toBe("/");
+  it.each([undefined, null, 42, { pathname: "/scans/1" }])("falls back to the dashboard for non-string %j", (from) => {
+    expect(safeRedirectPath(from)).toBe(DASHBOARD_PATH);
   });
 });
 
@@ -50,13 +52,13 @@ describe("loginRedirectTarget", () => {
   it.each(["?from=%2F%2Fevil.com", "?from=https%3A%2F%2Fevil.com", "?from=%2F%5Cevil.com", "?from="])(
     "ignores an off-site query %s",
     (search) => {
-      expect(at(null, search)).toBe("/");
+      expect(at(null, search)).toBe(DASHBOARD_PATH);
     },
   );
 
-  it("falls back to / with no state or query", () => {
-    expect(at(null)).toBe("/");
-    expect(at(undefined)).toBe("/");
+  it("falls back to the dashboard with no state or query", () => {
+    expect(at(null)).toBe(DASHBOARD_PATH);
+    expect(at(undefined)).toBe(DASHBOARD_PATH);
   });
 });
 
@@ -67,8 +69,12 @@ describe("loginUrlFor", () => {
     expect(loginRedirectTarget({ state: null, search: url.slice("/login".length) })).toBe("/scans/22/results?x=1#top");
   });
 
-  it.each(["/", "/login", "//evil.com"])("omits ?from for %s", (path) => {
+  it.each(["/dashboard", "/login", "//evil.com"])("omits ?from for %s, since sign-in goes to the dashboard anyway", (path) => {
     expect(loginUrlFor(path)).toBe("/login");
+  });
+
+  it("carries the landing page, which is no longer the default", () => {
+    expect(loginUrlFor("/")).toBe("/login?from=%2F");
   });
 });
 

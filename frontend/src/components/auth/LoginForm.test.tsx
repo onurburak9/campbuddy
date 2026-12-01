@@ -39,11 +39,11 @@ async function signIn() {
 }
 
 describe("LoginForm", () => {
-  it("logs in and navigates home with no saved destination", async () => {
+  it("logs in and opens the dashboard with no saved destination", async () => {
     login.mockResolvedValueOnce(undefined);
     renderLogin();
     await signIn();
-    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/dashboard$/));
   });
 
   it("returns to the page the visitor was headed to", async () => {
@@ -60,11 +60,11 @@ describe("LoginForm", () => {
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/scans/22/runs"));
   });
 
-  it("ignores an off-site ?from and goes home", async () => {
+  it("ignores an off-site ?from and opens the dashboard", async () => {
     login.mockResolvedValueOnce(undefined);
     renderLogin(undefined, "?from=%2F%2Fevil.com");
     await signIn();
-    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/));
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/dashboard$/));
   });
 
   it("replaces the login entry, so back doesn't return to the login form", async () => {
@@ -77,12 +77,12 @@ describe("LoginForm", () => {
   });
 
   it.each(["//evil.com", "https://evil.com/scans/1", "/\\evil.com"])(
-    "ignores an off-site destination %s and goes home",
+    "ignores an off-site destination %s and opens the dashboard",
     async (from) => {
       login.mockResolvedValueOnce(undefined);
       renderLogin({ from });
       await signIn();
-      await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/));
+      await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/dashboard$/));
     },
   );
 

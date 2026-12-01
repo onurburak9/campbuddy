@@ -53,7 +53,7 @@ function Probe() {
 }
 
 /** Renders the layout with browser history `entries`, the last one current. */
-const renderLayout = (entries: string[] = ["/"]) =>
+const renderLayout = (entries: string[] = ["/dashboard"]) =>
   render(
     <MemoryRouter initialEntries={entries} initialIndex={entries.length - 1}>
       <DashboardLayout />
@@ -80,7 +80,7 @@ describe("DashboardLayout mobile collapse", () => {
     await userEvent.click(screen.getByRole("button", { name: "select-scan" }));
     await userEvent.click(screen.getByRole("button", { name: /back to scans/i }));
     expect(screen.getByRole("button", { name: /open menu/i })).toBeInTheDocument();
-    expect(where()).toHaveTextContent(/^\/$/);
+    expect(where()).toHaveTextContent(/^\/dashboard$/);
     expect(screen.getByText("welcome-panel")).toBeInTheDocument();
   });
 
@@ -100,7 +100,7 @@ describe("DashboardLayout mobile collapse", () => {
 
 describe("DashboardLayout URL routing", () => {
   it("shows the welcome panel at /", () => {
-    renderLayout(["/"]);
+    renderLayout(["/dashboard"]);
     expect(screen.getByText("welcome-panel")).toBeInTheDocument();
     expect(screen.getByTestId("highlighted")).toHaveTextContent("null");
   });
@@ -126,28 +126,28 @@ describe("DashboardLayout URL routing", () => {
     (path) => {
       renderLayout([path]);
       expect(screen.getByRole("heading", { name: "Scan not found" })).toBeInTheDocument();
-      expect(screen.getByRole("link", { name: /back to your scans/i })).toHaveAttribute("href", "/");
+      expect(screen.getByRole("link", { name: /back to your scans/i })).toHaveAttribute("href", "/dashboard");
       expect(screen.queryByText(/detail-panel/)).not.toBeInTheDocument();
     },
   );
 
   it("clicking a scan opens /scans/:id and pushes history, so back returns to the list", async () => {
-    renderLayout(["/"]);
+    renderLayout(["/dashboard"]);
     await userEvent.click(screen.getByRole("button", { name: "select-scan" }));
     expect(where()).toHaveTextContent(/^\/scans\/7$/);
     expect(screen.getByText("detail-panel-7")).toBeInTheDocument();
 
     await historyBack();
-    expect(where()).toHaveTextContent(/^\/$/);
+    expect(where()).toHaveTextContent(/^\/dashboard$/);
     expect(screen.getByText("welcome-panel")).toBeInTheDocument();
   });
 
   it("clicking the already-open scan keeps its tab and adds no history", async () => {
-    renderLayout(["/", "/scans/7/results"]);
+    renderLayout(["/dashboard", "/scans/7/results"]);
     await userEvent.click(screen.getByRole("button", { name: "select-scan" }));
     expect(where()).toHaveTextContent("/scans/7/results");
     await historyBack();
-    expect(where()).toHaveTextContent(/^\/$/);
+    expect(where()).toHaveTextContent(/^\/dashboard$/);
   });
 
   it("switching to another scan opens it on Overview", async () => {
@@ -158,33 +158,33 @@ describe("DashboardLayout URL routing", () => {
   });
 
   it("the list's + button opens /scans/new and pushes history", async () => {
-    renderLayout(["/"]);
+    renderLayout(["/dashboard"]);
     await userEvent.click(screen.getByRole("button", { name: "list-plus" }));
     expect(where()).toHaveTextContent("/scans/new");
     await historyBack();
-    expect(where()).toHaveTextContent(/^\/$/);
+    expect(where()).toHaveTextContent(/^\/dashboard$/);
   });
 
   it("creating a scan opens /scans/{newId}, and back goes to the list, not the wizard", async () => {
-    renderLayout(["/", "/scans/new"]);
+    renderLayout(["/dashboard", "/scans/new"]);
     await userEvent.click(screen.getByRole("button", { name: "wizard-create" }));
     expect(where()).toHaveTextContent(/^\/scans\/99$/);
     expect(screen.getByText("detail-panel-99")).toBeInTheDocument();
     await historyBack();
-    expect(where()).toHaveTextContent(/^\/$/);
+    expect(where()).toHaveTextContent(/^\/dashboard$/);
   });
 
-  it("cancelling the wizard goes back to /", async () => {
+  it("cancelling the wizard goes back to the list", async () => {
     renderLayout(["/scans/new"]);
     await userEvent.click(screen.getByRole("button", { name: "wizard-cancel" }));
-    expect(where()).toHaveTextContent(/^\/$/);
+    expect(where()).toHaveTextContent(/^\/dashboard$/);
     expect(screen.getByText("welcome-panel")).toBeInTheDocument();
   });
 
-  it("deleting a scan goes to / and replaces the entry, so back doesn't return to it", async () => {
+  it("deleting a scan goes to the list and replaces the entry, so back doesn't return to it", async () => {
     renderLayout(["/settings", "/scans/7"]);
     await userEvent.click(screen.getByRole("button", { name: "delete-scan" }));
-    expect(where()).toHaveTextContent(/^\/$/);
+    expect(where()).toHaveTextContent(/^\/dashboard$/);
     expect(screen.getByText("welcome-panel")).toBeInTheDocument();
     await historyBack();
     expect(where()).toHaveTextContent("/settings");

@@ -31,7 +31,7 @@ test.describe("scan deep links", () => {
   });
 
   test("clicking a scan and switching tabs updates the URL; back returns to the list", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/dashboard");
     await page.getByRole("button", { name: /Big Sur Weekend/ }).click();
     await expect(page).toHaveURL(/\/scans\/23$/);
     await expectScanOnTab(page, "Big Sur Weekend", "Overview");
@@ -43,7 +43,7 @@ test.describe("scan deep links", () => {
 
     // Tab switches replace the entry, so one back step leaves the scan.
     await page.goBack();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
     await expect(page.locator('[aria-current="page"]')).toHaveCount(0);
   });
 
@@ -51,7 +51,7 @@ test.describe("scan deep links", () => {
     await page.goto("/scans/999/results");
     await expect(page.getByRole("heading", { name: "Scan not found" })).toBeVisible();
     await page.getByRole("link", { name: /back to your scans/i }).click();
-    await expect(page).toHaveURL(/\/$/);
+    await expect(page).toHaveURL(/\/dashboard$/);
   });
 });
 

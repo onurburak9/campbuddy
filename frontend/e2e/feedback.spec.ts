@@ -5,7 +5,7 @@ import { makeScan, mockApi } from "./support/app";
 // A transformed ancestor traps `position: fixed`, so the dialog must render
 // outside it, over the whole page.
 async function openFeedback(page: Page) {
-  await page.goto("/");
+  await page.goto("/dashboard");
   await page.getByRole("button", { name: "Send feedback" }).filter({ visible: true }).first().click();
   return page.getByRole("dialog", { name: "Send feedback" });
 }

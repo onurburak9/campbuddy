@@ -34,13 +34,13 @@ describe("LoginPage when already signed in", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/settings");
   });
 
-  it("goes home with no saved destination", () => {
+  it("opens the dashboard with no saved destination", () => {
     renderLogin();
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/dashboard$/);
   });
 
-  it("goes home instead of an off-site destination", () => {
+  it("opens the dashboard instead of an off-site destination", () => {
     renderLogin({ from: "//evil.com" });
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/dashboard$/);
   });
 });

@@ -8,7 +8,7 @@ import { LandingFooter } from "./LandingFooter";
 import { useMode } from "../../contexts/ModeContext";
 
 /**
- * Public page at "/" for logged-out visitors. It follows the site-wide
+ * Public page at "/" for everyone, signed in or not. It follows the site-wide
  * day/night mode (ModeContext), and its nav toggle sets that mode for every
  * page. Design: docs/superpowers/specs/2026-12-01-landing-page-redesign-design.md
  */

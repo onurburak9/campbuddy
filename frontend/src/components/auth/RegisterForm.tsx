@@ -5,6 +5,7 @@ import { ApiError } from "../../api/client";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
 import { AuthActions, AuthError, AuthFootnote, AuthHeading, footnoteLinkClasses } from "./AuthLayout";
+import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 export function RegisterForm() {
   const { register } = useAuth();
@@ -25,7 +26,7 @@ export function RegisterForm() {
     setBusy(true);
     try {
       await register(email, password);
-      navigate("/");
+      navigate(DASHBOARD_PATH);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 409 || err.status === 403)) setError(err.message);
       else setError(err instanceof Error ? err.message : "Something went wrong");

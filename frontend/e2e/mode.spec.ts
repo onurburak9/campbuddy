@@ -83,7 +83,7 @@ test("an existing dashboard theme carries over", async ({ page }) => {
       localStorage.setItem("theme", "dark");
     }
   });
-  await page.goto("/");
+  await page.goto("/dashboard");
   await expect(menuBar(page)).toHaveCSS("background-color", "rgb(26, 26, 26)");
   const stored = await page.evaluate((key) => [localStorage.getItem(key), localStorage.getItem("theme")], MODE_KEY);
   expect(stored).toEqual(["night", null]);
