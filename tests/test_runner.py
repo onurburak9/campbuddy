@@ -238,6 +238,151 @@ def test_reappearance_flips_is_available_true(factory, scan_id, settings, mocker
         assert r.is_available is True
 
 
+def test_continuously_available_site_is_not_renotified(factory, scan_id, settings, mocker):
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [make_site()], [make_site()]],
+    )
+    mock_notify_available = mocker.patch("core.runner.notify_available")
+    for _ in range(3):
+        run_scan(scan_id, factory, settings)
+    assert mock_notify_available.call_count == 1
+
+
+def test_site_returning_after_absence_is_renotified(factory, scan_id, settings, mocker):
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [], [make_site()]],
+    )
+    mock_notify_available = mocker.patch("core.runner.notify_available")
+    run_scan(scan_id, factory, settings)  # new
+    with factory() as db:
+        before = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one()
+        first_seen, first_notified_at = before.first_seen_at, before.notified_at
+        first_run_id = before.scan_run_id
+    run_scan(scan_id, factory, settings)  # gone
+    run_scan(scan_id, factory, settings)  # back
+    assert mock_notify_available.call_count == 2
+    payloads = mock_notify_available.call_args_list[1].args[1]
+    assert [p.site_name for p in payloads] == ["1"]
+    with factory() as db:
+        r = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one()
+        assert r.first_seen_at == first_seen
+        assert r.scan_run_id == first_run_id
+        assert r.is_available is True
+        assert r.notified is True
+        assert r.notified_at > first_notified_at
+
+
+def test_returning_site_notified_flag_stays_false_when_send_fails(
+    factory, scan_id, settings, mocker
+):
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [], [make_site()]],
+    )
+    mocker.patch(
+        "core.runner.notify_available",
+        side_effect=[None, RuntimeError("smtp down")],
+    )
+    run_scan(scan_id, factory, settings)
+    run_scan(scan_id, factory, settings)
+    run_scan(scan_id, factory, settings)
+    with factory() as db:
+        r = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one()
+        assert r.notified is False
+        assert r.notified_at is None
+
+
+def test_returning_site_clears_stale_cart_state(factory, scan_id, settings, mocker):
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [], [make_site()]],
+    )
+    mocker.patch("core.runner.notify_available")
+    run_scan(scan_id, factory, settings)
+    with factory() as db:
+        db.query(ScanResult).filter(ScanResult.scan_id == scan_id).update({
+            "cart_added": True,
+            "cart_added_at": datetime.now(timezone.utc),
+            "cart_error": "old",
+        })
+        db.commit()
+    run_scan(scan_id, factory, settings)  # gone — the old hold is dead
+    run_scan(scan_id, factory, settings)  # back, auto_book off: no new cart-add
+    with factory() as db:
+        r = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one()
+        assert r.cart_added is False
+        assert r.cart_added_at is None
+        assert r.cart_error is None
+
+
+def test_returning_site_repeated_within_one_run_notifies_once(
+    factory, scan_id, settings, mocker
+):
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [], [make_site(), make_site()]],
+    )
+    mock_notify_available = mocker.patch("core.runner.notify_available")
+    for _ in range(3):
+        run_scan(scan_id, factory, settings)
+    assert len(mock_notify_available.call_args_list[1].args[1]) == 1
+
+
+def test_returning_site_is_cart_added_when_autobook_on(factory, scan_id, settings, mocker):
+    _enable_autobook(factory, scan_id)
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [], [make_site()]],
+    )
+    mocker.patch("core.runner.sidecar_healthy", return_value=True)
+    mocker.patch("core.runner.decrypt_password", return_value="plaintext")
+    mock_cart = mocker.patch(
+        "core.runner.attempt_cart_add_batch",
+        return_value=[{"success": True, "error": None}],
+    )
+    mocker.patch("core.runner.notify_available")
+    mocker.patch("core.runner.notify_cart_results")
+    for _ in range(3):
+        run_scan(scan_id, factory, settings)
+    assert mock_cart.call_count == 2
+    with factory() as db:
+        r = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one()
+        assert r.cart_added is True
+
+
+def test_notify_on_new_only_off_notifies_every_run(factory, scan_id, settings, mocker):
+    with factory() as db:
+        db.query(Scan).filter(Scan.id == scan_id).update({"notify_on_new_only": False})
+        db.commit()
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [make_site()]],
+    )
+    mock_notify_available = mocker.patch("core.runner.notify_available")
+    run_scan(scan_id, factory, settings)
+    run_scan(scan_id, factory, settings)
+    assert mock_notify_available.call_count == 2
+    with factory() as db:
+        assert db.query(ScanResult).filter(ScanResult.scan_id == scan_id).count() == 2
+
+
+def test_each_notify_decision_is_logged(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [make_site()], [], [make_site()]],
+    )
+    mocker.patch("core.runner.notify_available")
+    for _ in range(4):
+        run_scan(scan_id, factory, settings)
+    messages = [r.getMessage() for r in caplog.records if r.levelname == "INFO"]
+    assert sum("is new — notifying" in m for m in messages) == 1
+    assert sum("continuously available — skipping" in m for m in messages) == 1
+    assert sum("returned after absence — re-notifying" in m for m in messages) == 1
+
+
 def test_new_row_stamps_last_seen_and_available(factory, scan_id, settings, mocker):
     mocker.patch("core.runner.check_availability", return_value=[make_site()])
     mocker.patch("core.runner.notify_available")

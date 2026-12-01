@@ -82,6 +82,12 @@ API: add `last_seen_at` and `is_available` to `ScanResultResponse`.
 - Slightly more write work per run (one UPDATE pass over the scan's current
   results), negligible at SQLite scale.
 - The "newly discovered in this run" semantics (via `scan_run_id`) remain; Option A
-  is additive and does not change dedup or notification behaviour.
+  is additive and does not change the dedup key.
+- **Later change (issue #11):** `is_available` now also gates notification under
+  `notify_on_new_only`. A row that is still available is skipped; a row that
+  dropped out (`is_available=false`) and reappears is reactivated and re-notified.
+  `first_seen_at` and `scan_run_id` are kept, and the notified and cart fields are
+  reset. A transient empty result from the provider therefore flips every row to
+  unavailable, and the next run re-notifies all of them.
 - Until this is built, the web UI's run-detail and results views are limited to
   first-discovery data and must label that limitation explicitly.

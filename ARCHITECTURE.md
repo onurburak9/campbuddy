@@ -52,7 +52,9 @@ Runs one background job per active scan, firing at each scan's `polling_interval
 Executes a single scan end-to-end:
 1. Calls availability checker
 2. Writes `scan_run` record (always, regardless of outcome)
-3. Dedupes new sites against existing `scan_results`, inserts rows, and updates the
+3. Dedupes new sites against existing `scan_results` (with `notify_on_new_only`, a
+   row that is still `is_available` is skipped; one that dropped out and came back is
+   reactivated and re-notified), inserts rows, and updates the
    availability lifecycle (bumps `last_seen_at`/`is_available` for sites still present,
    flips previously-available sites that dropped out to unavailable)
 4. Finalizes the `ScanRun` (`outcome`, `sites_found`, `finished_at`) *before* any
@@ -143,7 +145,10 @@ Scheduler fires scan_id=N
         → write ScanRun(started_at)
         → for each site:
             → dedup check (campsite_id + booking_date already in scan_results?)
-            → write ScanResult(cart_added=False, notified=False, is_available=True)
+                → no row: write ScanResult(cart_added=False, notified=False, is_available=True)
+                → row with is_available=True: skip (continuously available)
+                → row with is_available=False: reactivate it and re-notify
+                  (first_seen_at kept; notified + cart fields reset)
         → update availability lifecycle for existing ScanResults (last_seen_at, is_available)
         → finalize ScanRun(outcome, sites_found, finished_at)   ← before any cart-add
         → if new sites found:

@@ -82,38 +82,74 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
 
     current_keys = {(str(s.campsite_id), _as_date(s.booking_date)) for s in sites}
 
-    # TX2: dedup + insert new results, collect payloads
+    # TX2: dedup + insert new results, collect payloads.
+    # Under notify_on_new_only, an existing row is skipped only while it is
+    # still available. A row that dropped out (is_available=False) and is back
+    # counts as a fresh notification event: the same row is reactivated.
     new_items: list[tuple[int, NotificationPayload, dict]] = []
     with get_db(session_factory) as db:
         for site in sites:
             booking_date = _as_date(site.booking_date)
             booking_end_date = _as_date(site.booking_end_date)
+            campsite_id = str(site.campsite_id)
+            seen = _now()
+            result = None
             if scan.notify_on_new_only:
-                exists = (
+                existing = (
                     db.query(ScanResult)
                     .filter(
                         ScanResult.scan_id == scan_id,
-                        ScanResult.campsite_id == str(site.campsite_id),
+                        ScanResult.campsite_id == campsite_id,
                         ScanResult.booking_date == booking_date,
                     )
+                    .order_by(ScanResult.id.desc())
                     .first()
                 )
-                if exists:
+                if existing and existing.is_available:
+                    logger.info(
+                        "Scan %d: site %s on %s continuously available — skipping",
+                        scan_id, campsite_id, booking_date,
+                    )
                     continue
-            seen = _now()
-            result = ScanResult(
-                scan_run_id=run_id, scan_id=scan_id,
-                campsite_id=str(site.campsite_id),
-                facility_id=str(site.facility_id), facility_name=site.facility_name,
-                recreation_area_id=str(site.recreation_area_id), recreation_area=site.recreation_area,
-                site_name=site.campsite_site_name,
-                campsite_type=site.campsite_type,
-                booking_date=booking_date, booking_end_date=booking_end_date,
-                booking_url=site.booking_url, first_seen_at=seen, last_seen_at=seen,
-                is_available=True,
-            )
-            db.add(result)
-            db.flush()
+                if existing:
+                    logger.info(
+                        "Scan %d: site %s on %s returned after absence — re-notifying",
+                        scan_id, campsite_id, booking_date,
+                    )
+                    # Flip availability here, not only in the lifecycle pass, so
+                    # a key repeated within this run's sites is skipped above.
+                    # first_seen_at and scan_run_id are left as they were.
+                    existing.is_available = True
+                    existing.last_seen_at = seen
+                    # Notification bookkeeping restarts; it is stamped below only
+                    # if the send succeeds. Any earlier cart hold died when the
+                    # site went unavailable, so its cart state is cleared too.
+                    existing.notified = False
+                    existing.notified_at = None
+                    existing.cart_added = False
+                    existing.cart_error = None
+                    existing.cart_added_at = None
+                    db.flush()
+                    result = existing
+                else:
+                    logger.info(
+                        "Scan %d: site %s on %s is new — notifying",
+                        scan_id, campsite_id, booking_date,
+                    )
+            if result is None:
+                result = ScanResult(
+                    scan_run_id=run_id, scan_id=scan_id,
+                    campsite_id=campsite_id,
+                    facility_id=str(site.facility_id), facility_name=site.facility_name,
+                    recreation_area_id=str(site.recreation_area_id), recreation_area=site.recreation_area,
+                    site_name=site.campsite_site_name,
+                    campsite_type=site.campsite_type,
+                    booking_date=booking_date, booking_end_date=booking_end_date,
+                    booking_url=site.booking_url, first_seen_at=seen, last_seen_at=seen,
+                    is_available=True,
+                )
+                db.add(result)
+                db.flush()
             payload = NotificationPayload(
                 facility_name=site.facility_name, site_name=site.campsite_site_name,
                 campsite_type=site.campsite_type, booking_date=booking_date,
