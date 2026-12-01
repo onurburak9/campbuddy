@@ -23,20 +23,20 @@ export function ResultCard({ result }: { result: ScanResult }) {
       <div className="flex flex-col items-end gap-2">
         <div className="flex gap-1.5">
           {result.is_available ? (
-            <Badge tone="success" size="md">Available</Badge>
+            <Badge tone="good" size="md">Available</Badge>
           ) : (
-            <Badge tone="error" size="md">Gone</Badge>
+            <Badge tone="muted" size="md">Gone</Badge>
           )}
           {result.cart_added ? (
-            <Badge tone="accent">In cart</Badge>
+            <Badge tone="info">In cart</Badge>
           ) : result.cart_error ? (
             // A recorded reason means we tried and failed, which is different
             // from never having attempted it.
             <span title={result.cart_error}>
-              <Badge tone="error">Cart failed</Badge>
+              <Badge tone="warn">Cart failed</Badge>
             </span>
           ) : (
-            <Badge tone="neutral">Not in cart</Badge>
+            <Badge tone="muted">Not in cart</Badge>
           )}
           {result.notified && <Badge tone="info">Notified</Badge>}
         </div>

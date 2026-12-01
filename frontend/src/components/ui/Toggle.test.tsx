@@ -29,3 +29,13 @@ describe("Toggle", () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe("Toggle look", () => {
+  it("is a pill: good green when on, a quiet track when off", () => {
+    const { rerender } = render(<Toggle checked={false} onChange={vi.fn()} label="Email" />);
+    const sw = screen.getByRole("switch", { name: /email/i });
+    expect(sw).toHaveClass("rounded-full", "bg-line-strong");
+    rerender(<Toggle checked onChange={vi.fn()} label="Email" />);
+    expect(sw).toHaveClass("rounded-full", "bg-good");
+  });
+});

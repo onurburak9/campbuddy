@@ -29,7 +29,7 @@ function RecreationAreaResultRow({ item }: { item: SelectedItem }) {
           ID {full.id}{full.type && ` · ${full.type}`}
         </p>
       </div>
-      {full.state && <Badge tone="neutral">{full.state}</Badge>}
+      {full.state && <Badge tone="muted" dot={false}>{full.state}</Badge>}
     </div>
   );
 }
@@ -42,7 +42,7 @@ function CampgroundResultRow({ item }: { item: SelectedItem }) {
         <p className="truncate font-medium text-stone-900 dark:text-[#EEE]">{full.name}</p>
         <p className="truncate text-xs text-stone-500 dark:text-[#888]">{full.recreation_area}</p>
       </div>
-      <Badge tone="neutral">ID {full.id}</Badge>
+      <Badge tone="muted" dot={false}>ID {full.id}</Badge>
     </div>
   );
 }

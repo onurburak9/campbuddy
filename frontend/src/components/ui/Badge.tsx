@@ -1,32 +1,50 @@
 import { cn } from "../../lib/cn";
 
-type Tone = "success" | "warning" | "error" | "info" | "accent" | "neutral";
-const tones: Record<Tone, string> = {
-  success: "bg-green-100 text-green-800 dark:bg-green-900/40 dark:text-green-300",
-  warning: "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300",
-  error: "bg-red-100 text-red-800 dark:bg-red-900/40 dark:text-red-300",
-  info: "bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300",
-  accent: "bg-campfire-100 text-campfire-700 dark:bg-campfire-900/40 dark:text-campfire-300",
-  neutral: "bg-sand-100 text-stone-600 dark:bg-[#222] dark:text-[#888]",
+/**
+ * A status chip with a dot. The word carries the meaning; the color backs it up.
+ * - good: watching, open now, available
+ * - info: notified, admin
+ * - warn: check failed, cart failed
+ * - muted: paused, gone, and plain labels
+ */
+export type BadgeTone = "good" | "info" | "warn" | "muted";
+
+const tones: Record<BadgeTone, string> = {
+  good: "bg-good-bg text-good",
+  info: "bg-info-bg text-info",
+  warn: "bg-warn-bg text-warn",
+  muted: "bg-muted-bg text-soft",
 };
 
-type Size = "sm" | "md";
-const sizes: Record<Size, string> = {
-  sm: "px-2 py-0.5 text-xs font-medium",
-  md: "px-2.5 py-1 text-sm font-semibold",
+const sizes = {
+  sm: "gap-1.5 px-2.5 py-1 text-xs",
+  md: "gap-2 px-3 py-1 text-sm",
 };
 
 export function Badge({
   tone,
   size = "sm",
+  dot = true,
+  live = false,
   children,
 }: {
-  tone: Tone;
-  size?: Size;
+  tone: BadgeTone;
+  size?: keyof typeof sizes;
+  /** Leave the dot off for plain labels, like an id. */
+  dot?: boolean;
+  /** A soft pulse on the dot, for something running right now ("Watching"). */
+  live?: boolean;
   children: React.ReactNode;
 }) {
   return (
-    <span className={cn("inline-flex items-center rounded-full", sizes[size], tones[tone])}>
+    <span className={cn("inline-flex items-center whitespace-nowrap rounded-full font-display font-[650]", sizes[size], tones[tone])}>
+      {dot && (
+        <span
+          aria-hidden
+          data-testid="badge-dot"
+          className={cn("h-[7px] w-[7px] shrink-0 rounded-full bg-current", live && "motion-safe:animate-pulse-ring")}
+        />
+      )}
       {children}
     </span>
   );

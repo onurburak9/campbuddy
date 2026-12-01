@@ -9,6 +9,7 @@ import { DashboardLayout } from "./components/layout/DashboardLayout";
 import { SettingsPage } from "./components/settings/SettingsPage";
 import { AdminPage } from "./components/admin/AdminPage";
 import { PrivacyPage } from "./components/landing/PrivacyPage";
+import { DesignPage } from "./components/design/DesignPage";
 import { NEW_SCAN_PATH, SCAN_PATH_PATTERN } from "./lib/scanRoutes";
 
 export default function App() {
@@ -20,6 +21,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password" element={<ResetPasswordPage />} />
         <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/design" element={<DesignPage />} />
         {/* One dashboard element for every scan URL, so moving between them doesn't
             remount it (the scan list keeps its scroll position). DashboardLayout reads
             the open scan, tab and wizard from the URL itself; the child routes only

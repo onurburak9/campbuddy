@@ -105,6 +105,7 @@ main.py         — scheduler entry point
 - When changing `db/models.py`, always generate a migration in the same commit — see [Schema Changes](docs/agents/schema-changes.md)
 - When adding a new campground provider, follow the four-step checklist — see [Adding a Provider](docs/agents/adding-provider.md)
 - To debug runtime behaviour from logs/metrics (Grafana Cloud via MCP), see [Debugging with Grafana](docs/agents/debugging-with-grafana.md)
+- In the frontend, build UI from `components/ui/` and color it with the design tokens in `frontend/src/index.css` (Tailwind names like `bg-surface`, `text-soft`), never hex or `dark:` overrides. The rules are on the public `/design` page. Token values come from `docs/design/app-mockups.html`, and `src/styles/tokens.test.ts` fails if they drift apart
 
 ## Architecture
 

@@ -27,7 +27,7 @@ export function AdminUsersTab() {
             <td className="px-4 py-2 text-stone-600 dark:text-[#AAA]">{u.scans_used} / {u.scan_limit}</td>
             <td className="px-4 py-2 text-stone-600 dark:text-[#AAA]">{u.has_telegram ? "✓" : "–"}</td>
             <td className="px-4 py-2">
-              {u.is_admin ? <Badge tone="accent">Admin</Badge> : <Badge tone="neutral">User</Badge>}
+              {u.is_admin ? <Badge tone="info">Admin</Badge> : <Badge tone="muted">User</Badge>}
             </td>
             <td className="px-4 py-2 text-stone-600 dark:text-[#AAA]">{new Date(u.created_at).toLocaleDateString()}</td>
           </tr>

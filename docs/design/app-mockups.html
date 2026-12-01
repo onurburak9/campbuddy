@@ -6,9 +6,10 @@
 <title>CampBuddy app mockups</title>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
-/* ===== Shared tokens (proposal): the landing tokens plus app surfaces ===== */
+/* ===== Shared tokens: the landing tokens plus app surfaces. The app uses
+   these exact values (frontend/src/index.css); a test fails if they drift. ===== */
 :root, [data-mode="day"] {
-  --ink: #13301F; --soft: rgba(19,48,31,.68); --faint: rgba(19,48,31,.45);
+  --ink: #13301F; --soft: rgba(19,48,31,.74); --faint: rgba(19,48,31,.45);
   --sky: #BFE0F7;            /* landing + auth background */
   --bg: #EEF5FA;             /* app background: a pale sky */
   --surface: #FFFFFF;        /* panels, rows */
@@ -25,8 +26,8 @@
   --listbg: #FFFFFF; --listitem: #EEF5FA;
 }
 [data-mode="night"] {
-  --ink: #F0EFED; --soft: rgba(240,239,237,.72); --faint: rgba(240,239,237,.45);
-  --sky: #0C1230; --bg: #0C1230; --surface: #141C36; --raised: #1A2342;
+  --ink: #F0EFED; --soft: rgba(240,239,237,.76); --faint: rgba(240,239,237,.45);
+  --sky: #0C1230; --bg: #0C1230; --surface: #18213F; --raised: #1A2342;
   --line: rgba(240,239,237,.10); --line-strong: rgba(240,239,237,.18);
   --chip: rgba(11,16,36,.55); --chipline: rgba(240,239,237,.18);
   --good: #74AC86; --good-bg: rgba(116,172,134,.14);
@@ -36,7 +37,6 @@
   --dot: #E0855F; --on-bg: #F0EFED; --on-fg: #0B1024;
   --rail: #060A18; --rail-ink: rgba(240,239,237,.66); --rail-on: rgba(240,239,237,.12);
   --listbg: #111933; --listitem: #1A2342;
-  --surface: #18213F;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }

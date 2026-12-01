@@ -106,7 +106,7 @@ export function SearchSelect<T extends Item>({
     <div className="space-y-2" ref={containerRef} data-tour={tourId}>
       <div className="flex flex-wrap gap-1.5">
         {selected.map((item) => (
-          <span key={item.id} className="inline-flex items-center gap-1 rounded-full bg-forest-100 px-2.5 py-1 text-sm text-forest-800 dark:bg-[#222] dark:text-[#EEE]">
+          <span key={item.id} className="inline-flex items-center gap-1 rounded-full bg-good-bg px-2.5 py-1 text-sm text-good">
             {item.name}
             <button type="button" aria-label={`Remove ${item.name}`} onClick={() => remove(item.id)}>
               ×
@@ -129,22 +129,22 @@ export function SearchSelect<T extends Item>({
       {open && (
         <>
           {loading && <Spinner className="h-4 w-4" />}
-          {error && <p className="text-sm text-[#DC2626]">{error}</p>}
+          {error && <p className="text-sm text-warn">{error}</p>}
           {!loading && !error && query.trim().length >= 2 && results.length === 0 && (
-            <p className="text-sm text-stone-500 dark:text-[#888]">No matches — try a different search or add by ID.</p>
+            <p className="text-sm text-soft">No matches — try a different search or add by ID.</p>
           )}
           {query.trim().length === 0 && suggestions && suggestions.length > 0 && (() => {
             const unselected = suggestions.filter((s) => !selected.some((sel) => sel.id === s.id));
             if (unselected.length === 0) return null;
             return (
               <div className="space-y-1.5">
-                <p className="text-xs text-stone-500 dark:text-[#888]">{suggestionsLabel}</p>
+                <p className="text-xs text-soft">{suggestionsLabel}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {unselected.map((item) => (
                     <button
                       key={item.id}
                       type="button"
-                      className="rounded-full border border-forest-200 px-2.5 py-1 text-sm text-forest-700 hover:bg-forest-50 dark:border-[#333] dark:text-[#DDD] dark:hover:bg-[#222]"
+                      className="rounded-full border-[1.5px] border-chipline bg-chip px-2.5 py-1 text-sm text-ink hover:border-line-strong"
                       onClick={() => select(item)}
                     >
                       {item.name}
@@ -155,12 +155,12 @@ export function SearchSelect<T extends Item>({
             );
           })()}
           {results.length > 0 && (
-            <ul className="max-h-72 overflow-y-auto rounded-md border border-sand-200 dark:border-[#222]">
+            <ul className="max-h-72 overflow-y-auto rounded-xl border border-line bg-surface">
               {results.map((item) => (
                 <li key={item.id}>
                   <button
                     type="button"
-                    className="block w-full px-3 py-2.5 text-left text-sm hover:bg-sand-100 dark:hover:bg-[#222]"
+                    className="block w-full px-3.5 py-2.5 text-left text-sm text-ink hover:bg-raised"
                     onClick={() => select(item)}
                   >
                     {renderResult ? renderResult(item) : item.name}
