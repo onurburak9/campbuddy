@@ -34,12 +34,12 @@ function IdLinks({
               target="_blank"
               rel="noopener noreferrer"
               title={`ID ${id}`}
-              className="text-forest-700 hover:underline dark:text-forest-400"
+              className="text-good hover:underline"
             >
               {name ?? `#${id}`}
             </a>
             {extra && (
-              <span className={cn("ml-1 text-xs", extra.warn ? "text-yellow-700 dark:text-yellow-300" : "text-stone-400")}>
+              <span className={cn("ml-1 text-xs", extra.warn ? "text-warn" : "text-faint")}>
                 ({extra.text})
               </span>
             )}
@@ -64,8 +64,8 @@ function areaNote(status: AreaStatus | undefined): { text: string; warn: boolean
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-0.5 sm:flex-row sm:gap-3">
-      <span className="w-40 shrink-0 text-sm text-stone-400">{label}</span>
-      <span className="text-sm text-stone-700 dark:text-[#CCC]">{children}</span>
+      <span className="w-40 shrink-0 text-sm text-soft">{label}</span>
+      <span className="text-sm text-ink">{children}</span>
     </div>
   );
 }
@@ -108,21 +108,21 @@ export function ConfigCard({ scan }: { scan: Scan }) {
     skippedCampgrounds.size > 0 || [...coverage.areas.values()].some((a) => a.kind === "skipped");
 
   return (
-    <div className="rounded-lg border border-sand-200 bg-white p-5 dark:border-[#222] dark:bg-[#1A1A1A]">
-      <h3 className="mb-3 text-sm font-semibold text-stone-800 dark:text-[#EEE]">Configuration</h3>
+    <div className="rounded-[18px] border border-line bg-surface px-[22px] py-5">
+      <h3 className="mb-3 text-[17px] font-bold text-ink">Configuration</h3>
       {coverage.level && coverage.count !== null && (
-        <p data-testid="config-coverage" className="mb-1 text-sm text-stone-600 dark:text-[#AAA]">
+        <p data-testid="config-coverage" className="mb-1 text-sm text-soft">
           Polls {pluralize(coverage.count, coverage.level)}
         </p>
       )}
       {partlySkipped && (
-        <p role="status" className="mb-3 rounded-md bg-yellow-100 px-3 py-2 text-sm text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300">
+        <p role="status" className="mb-3 rounded-xl bg-warn-bg px-3 py-2 text-sm text-warn">
           Part of this scan isn't scanned: the most specific level you picked replaces the broader ones. Edit it in
           Settings, or make a separate scan.
         </p>
       )}
       {searchSummary && (
-        <p data-testid="config-search-summary" className="mb-3 text-sm font-medium text-forest-700 dark:text-forest-400">
+        <p data-testid="config-search-summary" className="mb-3 text-sm font-semibold text-good">
           {searchSummary}
         </p>
       )}
@@ -148,8 +148,8 @@ export function ConfigCard({ scan }: { scan: Scan }) {
                 className={cn(
                   "rounded-full px-2.5 py-0.5 text-xs",
                   w.expired
-                    ? "line-through bg-sand-50 text-stone-400 dark:bg-[#1A1A1A] dark:text-[#666]"
-                    : "bg-sand-100 text-stone-600 dark:bg-[#222] dark:text-[#AAA]",
+                    ? "bg-muted-bg text-faint line-through"
+                    : "bg-muted-bg text-soft",
                 )}
               >
                 {dateRange(w.start_date, w.end_date)}
@@ -164,10 +164,10 @@ export function ConfigCard({ scan }: { scan: Scan }) {
             <span className="flex flex-wrap gap-1">
               {DAYS.map((d, i) => (
                 <span key={d} className={cn(
-                  "rounded px-1.5 py-0.5 text-xs",
+                  "rounded-full px-2 py-0.5 text-xs font-semibold",
                   scan.days_of_week!.includes(i)
-                    ? "bg-forest-600 text-white"
-                    : "bg-sand-100 text-stone-400 dark:bg-[#222]",
+                    ? "bg-on-bg text-on-fg"
+                    : "bg-muted-bg text-faint",
                 )}>
                   {d}
                 </span>

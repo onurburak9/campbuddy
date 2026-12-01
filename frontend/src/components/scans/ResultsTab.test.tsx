@@ -66,36 +66,54 @@ describe("ResultsTab (availability filter)", () => {
     { ...rows[2], is_available: true },
   ];
 
-  it("shows all results by default", async () => {
+  it("starts on what's open now when something is open", async () => {
     server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json(availabilityRows)));
     wrap(<ResultsTab scanId={7} />);
     await waitFor(() => expect(screen.getByText("Site 42")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Open now" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByText("Site 7")).not.toBeInTheDocument();
+    expect(screen.getByText("Loop A")).toBeInTheDocument();
+  });
+
+  it("shows everything, gone sites too, under All", async () => {
+    server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json(availabilityRows)));
+    wrap(<ResultsTab scanId={7} />);
+    await waitFor(() => expect(screen.getByText("Site 42")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "All" }));
     expect(screen.getByText("Site 7")).toBeInTheDocument();
     expect(screen.getByText("Loop A")).toBeInTheDocument();
   });
 
-  it("filters to only available results when 'Available' is selected", async () => {
-    server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json(availabilityRows)));
+  it("starts on All when nothing is open, so the list isn't empty", async () => {
+    server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json(availabilityRows.map((r) => ({ ...r, is_available: false })))));
     wrap(<ResultsTab scanId={7} />);
     await waitFor(() => expect(screen.getByText("Site 42")).toBeInTheDocument());
-
-    const availabilitySelect = screen.getByRole("option", { name: "All statuses" }).closest("select")!;
-    await userEvent.selectOptions(availabilitySelect, "available");
-    await waitFor(() => expect(screen.queryByText("Site 7")).not.toBeInTheDocument());
-    expect(screen.getByText("Site 42")).toBeInTheDocument();
-    expect(screen.getByText("Loop A")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "All" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.click(screen.getByRole("button", { name: "Open now" }));
+    expect(screen.getByText(/Nothing is open right now/)).toBeInTheDocument();
   });
 
-  it("filters to only gone results when 'Gone' is selected", async () => {
-    server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json(availabilityRows)));
+  it("gives every open result a booking link to its own site", async () => {
+    server.use(http.get("/api/v1/scans/7/results", () =>
+      HttpResponse.json(availabilityRows.map((r) => ({ ...r, booking_url: `https://www.recreation.gov/camping/campsites/${r.id}` })))));
     wrap(<ResultsTab scanId={7} />);
     await waitFor(() => expect(screen.getByText("Site 42")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "All" }));
+    const links = screen.getAllByRole("link", { name: "Book on Recreation.gov →" });
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(
+      availabilityRows.filter((r) => r.is_available).map((r) => `https://www.recreation.gov/camping/campsites/${r.id}`),
+    );
+  });
 
-    const availabilitySelect = screen.getByRole("option", { name: "All statuses" }).closest("select")!;
-    await userEvent.selectOptions(availabilitySelect, "gone");
-    await waitFor(() => expect(screen.getByText("Site 7")).toBeInTheDocument());
-    expect(screen.queryByText("Site 42")).not.toBeInTheDocument();
-    expect(screen.queryByText("Loop A")).not.toBeInTheDocument();
+  it("shows cart states only to an admin with auto-hold", async () => {
+    const carted = availabilityRows.map((r) => ({ ...r, cart_added: true }));
+    server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json(carted)));
+    const { container, unmount } = wrap(<ResultsTab scanId={7} />);
+    await waitFor(() => expect(screen.getByText("Site 42")).toBeInTheDocument());
+    expect(container.textContent).not.toMatch(/cart/i);
+    unmount();
+    wrap(<ResultsTab scanId={7} showCart />);
+    await waitFor(() => expect(screen.getAllByText("In cart").length).toBeGreaterThan(0));
   });
 });
 

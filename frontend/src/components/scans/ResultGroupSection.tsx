@@ -2,6 +2,10 @@ import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
 import { Badge } from "../ui/Badge";
 
+/**
+ * A collapsible group of results: a recreation area as its own panel, and the
+ * campgrounds inside it (`indent`) as sections divided by hairlines.
+ */
 export function ResultGroupSection({
   title,
   subtitle,
@@ -23,19 +27,26 @@ export function ResultGroupSection({
     <details
       open={defaultOpen}
       className={cn(
-        "rounded-lg border border-sand-200 bg-white dark:border-[#222] dark:bg-[#1A1A1A]",
-        indent && "ml-4",
+        "group",
+        indent ? "border-t border-line first:border-t-0" : "overflow-hidden rounded-[18px] border border-line bg-surface",
       )}
     >
-      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
-        <span className="font-medium text-stone-900 dark:text-[#EEE]">{title}</span>
-        {subtitle && <span className="text-xs text-stone-400">{subtitle}</span>}
+      <summary
+        className={cn(
+          "flex cursor-pointer list-none items-center gap-2 py-3 pr-[18px] transition-colors hover:bg-raised [&::-webkit-details-marker]:hidden",
+          "focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-focus",
+          indent ? "pl-7" : "pl-[18px]",
+        )}
+      >
+        <span aria-hidden className="text-faint transition-transform group-open:rotate-90">›</span>
+        <span className={cn("text-ink", indent ? "font-semibold" : "font-bold")}>{title}</span>
+        {subtitle && <span className="text-xs text-faint">{subtitle}</span>}
         <span className="ml-auto flex gap-1.5">
-          <Badge tone="good">{availableCount} available</Badge>
+          <Badge tone="good">{availableCount} open</Badge>
           {goneCount > 0 && <Badge tone="muted">{goneCount} gone</Badge>}
         </span>
       </summary>
-      <div className="space-y-2 border-t border-sand-200 p-2 dark:border-[#222]">{children}</div>
+      <div className={cn("divide-y divide-line border-t border-line", indent && "pl-4")}>{children}</div>
     </details>
   );
 }

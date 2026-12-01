@@ -1,5 +1,5 @@
 import { cn } from "../../lib/cn";
-import { relativeTime } from "../../lib/format";
+import { clockTime, formatSeconds, relativeTime } from "../../lib/format";
 import type { RunOutcome, ScanRun } from "../../types";
 
 export function outcomeLabel(outcome: RunOutcome | null): string {
@@ -20,29 +20,57 @@ export function outcomeTone(outcome: RunOutcome | null): "success" | "warning" |
   }
 }
 
-const barColor: Record<string, string> = {
-  success: "bg-[#22C55E]", warning: "bg-[#EAB308]", error: "bg-[#DC2626]", neutral: "bg-stone-300 dark:bg-[#333]",
-};
+/** How many checks the strip shows. */
+export const HEALTH_CHECKS = 30;
 
-export function RunHealthBar({ runs }: { runs: ScanRun[] }) {
-  const ordered = [...runs].slice(0, 20).reverse(); // oldest → newest
-  if (ordered.length === 0)
-    return <p className="text-sm text-stone-400">No runs yet</p>;
-  const successCount = ordered.filter((run) => run.outcome === "success").length;
+// A check that found nothing still went through; only an error failed.
+const cellColor = (outcome: RunOutcome | null) =>
+  outcome === "error" ? "bg-warn" : outcome == null ? "bg-faint" : "bg-good";
+
+/** One plain line about the failures in the strip, newest first in `runs`. */
+export function healthNote(runs: ScanRun[], now?: Date): string {
+  const failed = runs.filter((r) => r.outcome === "error");
+  if (failed.length === 0) return runs.length === 1 ? "The check went through." : `All ${runs.length} checks went through.`;
+  const at = clockTime(failed[0].started_at, now);
+  const lastFailed = runs[0].outcome === "error";
+  const next = lastFailed ? "We'll try again on the next run." : "We retried on the next run.";
+  if (failed.length === 1) return `${lastFailed ? "The last check failed" : "One failed check"} at ${at}. ${next}`;
+  return `${failed.length} failed checks, the last at ${at}. ${next}`;
+}
+
+/** The last 30 checks as a strip of cells, oldest on the left. */
+export function RunHealthBar({ runs, lastRunSeconds }: { runs: ScanRun[]; lastRunSeconds?: number | null }) {
+  const recent = runs.slice(0, HEALTH_CHECKS);
+  const ordered = [...recent].reverse();
   return (
-    <div>
-      <p className="mb-1.5 text-xs text-stone-500 dark:text-[#888]">
-        {successCount}/{ordered.length} successful
-      </p>
-      <div className="flex items-end gap-1">
-        {ordered.map((run) => (
-          <span
-            key={run.id}
-            title={`${relativeTime(run.started_at)} · ${outcomeLabel(run.outcome)}`}
-            className={cn("h-8 w-2 rounded-sm", barColor[outcomeTone(run.outcome)])}
-          />
-        ))}
+    <section aria-labelledby="health-title" className="rounded-[18px] border border-line bg-surface px-5 py-[18px]">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h3 id="health-title" className="font-bold text-ink">
+          {recent.length > 0 ? `Last ${recent.length} check${recent.length === 1 ? "" : "s"}` : "Checks"}
+        </h3>
+        {recent.length > 0 && (
+          <span className="font-code text-xs text-soft">
+            checked {relativeTime(recent[0].started_at)}
+            {lastRunSeconds != null && ` · took ${formatSeconds(lastRunSeconds)}`}
+          </span>
+        )}
       </div>
-    </div>
+      {recent.length === 0 ? (
+        <p className="mt-1.5 text-[12.5px] text-soft">No checks yet. The first one runs soon after a scan starts.</p>
+      ) : (
+        <>
+          <div className="mt-2.5 flex gap-1">
+            {ordered.map((run) => (
+              <span
+                key={run.id}
+                title={`${relativeTime(run.started_at)} · ${outcomeLabel(run.outcome)}`}
+                className={cn("h-[22px] min-w-0 flex-1 rounded-md opacity-85", cellColor(run.outcome))}
+              />
+            ))}
+          </div>
+          <p className="mt-1.5 text-[12.5px] leading-snug text-soft">{healthNote(recent)}</p>
+        </>
+      )}
+    </section>
   );
 }

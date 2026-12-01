@@ -68,7 +68,7 @@ describe("GroupedResultsView", () => {
       mk({ id: 2, facility_id: "A", facility_name: "Camp A", recreation_area_id: "1", recreation_area: "Area One", is_available: false }),
     ];
     render(<GroupedResultsView results={rows} />);
-    expect(screen.getAllByText("1 available").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("1 open").length).toBeGreaterThan(0);
     expect(screen.getAllByText("1 gone").length).toBeGreaterThan(0);
   });
 });

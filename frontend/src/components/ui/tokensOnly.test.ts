@@ -22,6 +22,31 @@ const shellSources = import.meta.glob(
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
 
+// And the scan page (#118): header, the four tabs, and the form they share with the wizard.
+const scanPageSources = import.meta.glob(
+  [
+    "../scans/ScanDetailPanel.tsx",
+    "../scans/ScanDetailHeader.tsx",
+    "../scans/OverviewTab.tsx",
+    "../scans/StatsRow.tsx",
+    "../scans/RunHealthBar.tsx",
+    "../scans/OpenSitePanel.tsx",
+    "../scans/DailyTrends.tsx",
+    "../scans/ConfigCard.tsx",
+    "../scans/ResultsTab.tsx",
+    "../scans/ResultCard.tsx",
+    "../scans/ResultGroupSection.tsx",
+    "../scans/GroupedResultsView.tsx",
+    "../scans/RunHistoryTab.tsx",
+    "../scans/RunRow.tsx",
+    "../scans/SettingsTab.tsx",
+    "../scans/ScanForm.tsx",
+    "../scans/CoverageSummary.tsx",
+    "../scans/ScanNotFound.tsx",
+  ],
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
+
 function expectTokensOnly(src: string) {
   expect(src).not.toMatch(/\bdark:/);
   expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
@@ -37,7 +62,7 @@ describe("ui primitives", () => {
   });
 
 
-  it.each(["./Button.tsx", "./Tabs.tsx", "./Toggle.tsx", "./Segmented.tsx"])("%s is pill-shaped", (file) => {
+  it.each(["./Button.tsx", "./Tabs.tsx", "./Toggle.tsx", "./Segmented.tsx", "./ChoiceChip.tsx"])("%s is pill-shaped", (file) => {
     expect(sources[file]).toContain("rounded-full");
     expect(sources[file]).not.toMatch(/rounded-(md|lg|sm)\b/);
   });
@@ -71,6 +96,16 @@ describe("app shell", () => {
   });
 
   it.each(Object.entries(shellSources))("%s has no dark: overrides or hex colors", (_file, src) => {
+    expectTokensOnly(src);
+  });
+});
+
+describe("scan page", () => {
+  it("finds every scan page file", () => {
+    expect(Object.keys(scanPageSources)).toHaveLength(18);
+  });
+
+  it.each(Object.entries(scanPageSources))("%s has no dark: overrides or hex colors", (_file, src) => {
     expectTokensOnly(src);
   });
 });

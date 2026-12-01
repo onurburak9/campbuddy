@@ -11,7 +11,7 @@ describe("ResultGroupSection", () => {
       </ResultGroupSection>,
     );
     expect(screen.getByText("Upper Pines")).toBeInTheDocument();
-    expect(screen.getByText("3 available")).toBeInTheDocument();
+    expect(screen.getByText("3 open")).toBeInTheDocument();
     expect(screen.getByText("1 gone")).toBeInTheDocument();
   });
 

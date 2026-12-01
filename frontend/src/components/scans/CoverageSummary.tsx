@@ -23,9 +23,9 @@ export function useAreaCoverage(recAreaIds: number[]) {
 }
 
 const ROW = "rounded-md px-3 py-2 text-sm";
-const NEUTRAL = "bg-sand-100 text-stone-700 dark:bg-[#222] dark:text-[#CCC]";
-const INFO = "bg-forest-50 text-forest-800 dark:bg-forest-900/30 dark:text-forest-300";
-const WARN = "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300";
+const NEUTRAL = "bg-muted-bg text-ink";
+const INFO = "bg-good-bg text-good";
+const WARN = "bg-warn-bg text-warn";
 
 function ToggleList({ summary, children, testId }: { summary: React.ReactNode; children: React.ReactNode; testId: string }) {
   const [open, setOpen] = useState(false);
@@ -40,7 +40,7 @@ function ToggleList({ summary, children, testId }: { summary: React.ReactNode; c
         className="flex w-full flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-left"
       >
         <span>{summary}</span>
-        <span className="whitespace-nowrap text-sm font-semibold text-forest-700 dark:text-forest-400">
+        <span className="whitespace-nowrap text-sm font-semibold text-good">
           {open ? "Hide list ▾" : "Show list ▸"}
         </span>
       </button>
@@ -56,14 +56,14 @@ function NameColumns({ items, link }: { items: CoverageCampground[]; link: boole
         <li key={c.id} className="break-inside-avoid py-0.5">
           {link ? (
             <a href={CAMPGROUND_URL(c.id)} target="_blank" rel="noopener noreferrer"
-              className="text-forest-700 hover:underline dark:text-forest-400">{c.name}</a>
+              className="text-good hover:underline">{c.name}</a>
           ) : (
             c.name
           )}
           {isDayUse(c.name) && (
             <span
               title="Polled, but its day-use sites are never reported as campsites"
-              className="ml-1.5 whitespace-nowrap rounded-full bg-white px-1.5 py-0.5 text-xs text-stone-500 dark:bg-[#1A1A1A] dark:text-[#888]"
+              className="ml-1.5 whitespace-nowrap rounded-full bg-surface px-1.5 py-0.5 text-xs text-soft"
             >
               day use
             </span>
@@ -134,8 +134,8 @@ export function AreaCoverageList({
   isError: boolean;
 }) {
   if (!areas.length) return null;
-  if (isLoading) return <p className="text-sm text-stone-500 dark:text-[#888]">Checking which campgrounds this covers…</p>;
-  if (isError) return <p className="text-sm text-stone-500 dark:text-[#888]">Couldn't load campground coverage right now.</p>;
+  if (isLoading) return <p className="text-sm text-soft">Checking which campgrounds this covers…</p>;
+  if (isError) return <p className="text-sm text-soft">Couldn't load campground coverage right now.</p>;
   return (
     <div className="space-y-3" data-testid="area-coverage">
       {areas.map((area) => {
@@ -143,7 +143,7 @@ export function AreaCoverageList({
         if (status.kind === "unknown") return null;
         return (
           <div key={area.id} className="space-y-1.5">
-            {areas.length > 1 && <p className="text-xs font-medium text-stone-500 dark:text-[#888]">{area.name}</p>}
+            {areas.length > 1 && <p className="text-xs font-medium text-soft">{area.name}</p>}
             <AreaCoverageRows areaName={area.name} status={status} campgroundNames={campgroundNames} />
           </div>
         );
@@ -166,14 +166,14 @@ export function SkippedCampgrounds({ names }: { names: string[] }) {
 export function CoverageTotal({ coverage, showRule }: { coverage: EffectiveCoverage; showRule: boolean }) {
   if (coverage.level === null) return null;
   return (
-    <div className="space-y-1.5 border-t border-sand-200 pt-3 dark:border-[#222]" data-testid="coverage-total">
+    <div className="space-y-1.5 border-t border-line pt-3" data-testid="coverage-total">
       {showRule && (
-        <p className="text-sm text-stone-500 dark:text-[#888]">The most specific level you pick is what gets scanned.</p>
+        <p className="text-sm text-soft">The most specific level you pick is what gets scanned.</p>
       )}
       {coverage.count !== null && (
-        <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-stone-600 dark:text-[#AAA]">
+        <p className="flex flex-wrap items-baseline justify-between gap-2 text-sm text-soft">
           This scan polls
-          <span className="font-display text-xl font-semibold text-stone-900 dark:text-[#EEE]">
+          <span className="font-display text-xl font-semibold text-ink">
             {pluralize(coverage.count, coverage.level)}
           </span>
         </p>

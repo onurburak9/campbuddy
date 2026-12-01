@@ -1,50 +1,46 @@
 import { useScanStats, useScanDailyStats } from "../../hooks/useScans";
 import { useScanRuns } from "../../hooks/useRuns";
-import { useScanResults } from "../../hooks/useResults";
-import { relativeTime, relativeFuture, formatSeconds } from "../../lib/format";
+import { useAllScanResults } from "../../hooks/useResults";
 import { StatsRow } from "./StatsRow";
-import { RunHealthBar } from "./RunHealthBar";
+import { HEALTH_CHECKS, RunHealthBar } from "./RunHealthBar";
+import { OpenSitePanel } from "./OpenSitePanel";
 import { ConfigCard } from "./ConfigCard";
 import { DailyTrends } from "./DailyTrends";
-
-const TREND_DAYS = 14;
 import type { Scan } from "../../types";
 
-export function OverviewTab({ scan }: { scan: Scan }) {
+const TREND_DAYS = 14;
+
+/**
+ * The numbers, the last 30 checks, the newest open site to book, then the
+ * longer view: 14 days of graphs and the scan's configuration.
+ */
+export function OverviewTab({ scan, showCart = false }: { scan: Scan; showCart?: boolean }) {
   const { data: stats } = useScanStats(scan.id);
-  const { data: runs = [] } = useScanRuns(scan.id, 1, undefined, undefined, undefined, {
+  const { data: runs = [] } = useScanRuns(scan.id, 1, HEALTH_CHECKS, undefined, undefined, {
     refetchInterval: stats?.total_runs === 0 ? 5000 : false,
   });
-  const { data: results = [] } = useScanResults(scan.id, 1);
+  const { data: results = [] } = useAllScanResults(scan.id);
   const { data: daily = [] } = useScanDailyStats(scan.id, TREND_DAYS);
-
-  const lastChecked = runs[0]?.started_at;
-  const lastFound = results[0]?.first_seen_at;
+  const openNow = results.filter((r) => r.is_available).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3">
       <StatsRow
+        checks={stats?.total_runs ?? 0}
         sitesFound={stats?.sites_found ?? 0}
-        inCart={stats?.in_cart ?? 0}
-        totalRuns={stats?.total_runs ?? 0}
-        successRate={stats?.success_rate ?? 0}
-        hitRate={stats?.hit_rate ?? 0}
+        checksOk={stats?.success_rate ?? 0}
+        openNow={openNow}
+        inCart={showCart ? stats?.in_cart ?? 0 : undefined}
       />
-      <div className="flex flex-wrap gap-x-8 gap-y-1 text-sm text-stone-500 dark:text-[#888]">
-        <span>Last checked: <span className="text-stone-700 dark:text-[#CCC]">{lastChecked ? relativeTime(lastChecked) : "—"}</span></span>
-        <span>Last new site found: <span className="text-stone-700 dark:text-[#CCC]">{lastFound ? relativeTime(lastFound) : "—"}</span></span>
-        <span>Next run: <span className="text-stone-700 dark:text-[#CCC]">{stats?.next_run_at ? relativeFuture(stats.next_run_at) : "—"}</span></span>
-        <span>Last run took: <span className="text-stone-700 dark:text-[#CCC]">{stats?.last_run_duration_seconds != null ? formatSeconds(stats.last_run_duration_seconds) : "—"}</span></span>
-      </div>
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-stone-700 dark:text-[#CCC]">Recent Run Health</h3>
-        <RunHealthBar runs={runs} />
-      </div>
-      <div>
-        <h3 className="mb-2 text-sm font-semibold text-stone-700 dark:text-[#CCC]">Last {TREND_DAYS} Days</h3>
+      <RunHealthBar runs={runs} lastRunSeconds={stats?.last_run_duration_seconds} />
+      <OpenSitePanel results={results} />
+      <section aria-labelledby="trends-title" className="pt-3">
+        <h3 id="trends-title" className="mb-2 font-bold text-ink">Last {TREND_DAYS} days</h3>
         <DailyTrends days={daily} />
+      </section>
+      <div className="pt-3">
+        <ConfigCard scan={scan} />
       </div>
-      <ConfigCard scan={scan} />
     </div>
   );
 }

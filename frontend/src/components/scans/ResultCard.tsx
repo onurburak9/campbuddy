@@ -1,50 +1,73 @@
 import { Badge } from "../ui/Badge";
-import { dateRange, relativeTime } from "../../lib/format";
+import { buttonClasses } from "../ui/Button";
+import { cn } from "../../lib/cn";
+import { dateRange, nightsBetween, openFor, relativeTime, sentenceCase } from "../../lib/format";
 import type { ScanResult } from "../../types";
 
-export function ResultCard({ result }: { result: ScanResult }) {
+/**
+ * One opening, as a row in a results panel. An open site gets the one thing to
+ * do, booking it; a gone one fades. Cart states only show for admins with
+ * auto-hold (`showCart`).
+ */
+export function ResultCard({ result, showCart = false }: { result: ScanResult; showCart?: boolean }) {
+  const open = result.is_available;
+  const nights = nightsBetween(result.booking_date, result.booking_end_date);
   return (
-    <div className="flex items-center justify-between rounded-lg border border-sand-200 bg-white p-4 dark:border-[#222] dark:bg-[#1A1A1A]">
-      <div className="space-y-1">
-        <div className="flex items-center gap-2">
-          <p className="font-medium text-stone-900 dark:text-[#EEE]">{result.site_name}</p>
-          <span className="rounded bg-sand-100 px-1.5 py-0.5 font-mono text-xs text-stone-500 dark:bg-[#222] dark:text-[#888]">
-            #{result.campsite_id}
-          </span>
+    <div
+      data-testid="result-row"
+      className={cn(
+        "grid grid-cols-1 gap-3 px-[18px] py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-3.5",
+        !open && "opacity-55",
+      )}
+    >
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="text-base font-[750] text-ink">{result.site_name}</p>
+          {open ? <Badge tone="good">Open now</Badge> : <Badge tone="muted">Gone</Badge>}
+          {showCart &&
+            (result.cart_added ? (
+              <Badge tone="info">In cart</Badge>
+            ) : result.cart_error ? (
+              // A recorded reason means we tried and failed, which is different
+              // from never having attempted it.
+              <span title={result.cart_error}>
+                <Badge tone="warn">Cart failed</Badge>
+              </span>
+            ) : (
+              <Badge tone="muted">Not in cart</Badge>
+            ))}
         </div>
-        <p className="text-sm text-stone-500 dark:text-[#888]">{result.facility_name}</p>
-        <p className="text-sm text-stone-500 dark:text-[#888]">
-          {dateRange(result.booking_date, result.booking_end_date)} · {result.campsite_type}
+        <p className="mt-[3px] text-[13.5px] leading-snug text-soft">
+          {result.facility_name} · {dateRange(result.booking_date, result.booking_end_date)}
+          {nights > 0 && ` · ${nights} night${nights === 1 ? "" : "s"}`} · {sentenceCase(result.campsite_type)}
         </p>
-        <p className="text-xs text-stone-400">
-          First seen {relativeTime(result.first_seen_at)} · last seen {relativeTime(result.last_seen_at)} · run #{result.scan_run_id}
+        <p className="mt-1 font-code text-xs text-faint">
+          {open
+            ? `first seen ${relativeTime(result.first_seen_at)}${result.notified ? " · notified" : ""}`
+            : `open for ${openFor(result.first_seen_at, result.last_seen_at)} · last seen ${relativeTime(result.last_seen_at)}`}
+          {" · "}
+          <span>#{result.campsite_id}</span>
         </p>
       </div>
-      <div className="flex flex-col items-end gap-2">
-        <div className="flex gap-1.5">
-          {result.is_available ? (
-            <Badge tone="good" size="md">Available</Badge>
-          ) : (
-            <Badge tone="muted" size="md">Gone</Badge>
-          )}
-          {result.cart_added ? (
-            <Badge tone="info">In cart</Badge>
-          ) : result.cart_error ? (
-            // A recorded reason means we tried and failed, which is different
-            // from never having attempted it.
-            <span title={result.cart_error}>
-              <Badge tone="warn">Cart failed</Badge>
-            </span>
-          ) : (
-            <Badge tone="muted">Not in cart</Badge>
-          )}
-          {result.notified && <Badge tone="info">Notified</Badge>}
-        </div>
-        <a href={result.booking_url} target="_blank" rel="noopener noreferrer"
-          className="text-sm font-medium text-forest-700 hover:underline dark:text-forest-400">
-          Book →
+      {open ? (
+        <a
+          href={result.booking_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={buttonClasses({ className: "justify-center" })}
+        >
+          Book on Recreation.gov →
         </a>
-      </div>
+      ) : (
+        <span className="text-[12.5px] text-soft">Someone else booked it</span>
+      )}
     </div>
+  );
+}
+
+/** A panel of result rows with hairlines between them. */
+export function ResultRows({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">{children}</div>
   );
 }

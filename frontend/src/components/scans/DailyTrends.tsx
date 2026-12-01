@@ -19,16 +19,16 @@ function Chart({ title, summary, days, children }: {
   title: string; summary: string; days: DailyStatsBucket[]; children: ReactNode;
 }) {
   return (
-    <div className="rounded-lg border border-sand-200 bg-white p-4 dark:border-[#222] dark:bg-[#1A1A1A]">
-      <div className="mb-2 flex items-baseline justify-between gap-2">
-        <p className="text-xs uppercase tracking-wide text-stone-400">{title}</p>
-        <p className="text-xs text-stone-500 dark:text-[#888]">{summary}</p>
+    <div className="rounded-[18px] border border-line bg-surface px-[18px] py-4">
+      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+        <p className="font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">{title}</p>
+        <p className="font-code text-xs text-soft">{summary}</p>
       </div>
       <div role="img" aria-label={`${title}: ${summary}`} className="flex h-20 items-end gap-0.5">
         {children}
       </div>
       {days.length > 0 && (
-        <div className="mt-1 flex justify-between text-[10px] text-stone-400">
+        <div className="mt-1.5 flex justify-between font-code text-[10px] text-faint">
           <span>{dayLabel(days[0].date)}</span>
           <span>{dayLabel(days[days.length - 1].date)}</span>
         </div>
@@ -39,7 +39,7 @@ function Chart({ title, summary, days, children }: {
 
 function Column({ title, children }: { title: string; children?: ReactNode }) {
   return (
-    <div title={title} className="flex h-full flex-1 flex-col-reverse rounded-sm bg-stone-100 dark:bg-[#222]">
+    <div title={title} className="flex h-full flex-1 flex-col-reverse overflow-hidden rounded bg-muted-bg">
       {children}
     </div>
   );
@@ -61,9 +61,10 @@ export function DailyTrends({ days }: { days: DailyStatsBucket[] }) {
             key={d.date}
             title={`${dayLabel(d.date)} · ${d.runs} runs (${d.successes} success, ${d.no_results} no results, ${d.errors} errors)`}
           >
-            <span className="bg-[#22C55E]" style={{ height: pct(d.successes, maxRuns) }} />
-            <span className="bg-[#EAB308]" style={{ height: pct(d.no_results, maxRuns) }} />
-            <span className="bg-[#DC2626]" style={{ height: pct(d.errors, maxRuns) }} />
+            {/* Found sites, went through with nothing found, failed. */}
+            <span className="bg-good" style={{ height: pct(d.successes, maxRuns) }} />
+            <span className="bg-good opacity-40" style={{ height: pct(d.no_results, maxRuns) }} />
+            <span className="bg-warn" style={{ height: pct(d.errors, maxRuns) }} />
           </Column>
         ))}
       </Chart>
@@ -72,7 +73,7 @@ export function DailyTrends({ days }: { days: DailyStatsBucket[] }) {
           const rate = successRate(d);
           return (
             <Column key={d.date} title={`${dayLabel(d.date)} · ${rate == null ? "no runs" : `${rate}%`}`}>
-              {rate != null && <span className="bg-[#22C55E]" style={{ height: `${rate}%` }} />}
+              {rate != null && <span className="bg-good" style={{ height: `${rate}%` }} />}
             </Column>
           );
         })}
@@ -80,7 +81,7 @@ export function DailyTrends({ days }: { days: DailyStatsBucket[] }) {
       <Chart title="New sites / day" summary={`${totalNew} total`} days={days}>
         {days.map((d) => (
           <Column key={d.date} title={`${dayLabel(d.date)} · ${d.new_sites} new sites`}>
-            <span className="bg-[#60A5FA]" style={{ height: pct(d.new_sites, maxNew) }} />
+            <span className="bg-info" style={{ height: pct(d.new_sites, maxNew) }} />
           </Column>
         ))}
       </Chart>

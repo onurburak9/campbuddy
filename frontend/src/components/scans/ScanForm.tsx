@@ -24,8 +24,8 @@ function RecreationAreaResultRow({ item }: { item: SelectedItem }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="truncate font-medium text-stone-900 dark:text-[#EEE]">{full.name}</p>
-        <p className="truncate text-xs text-stone-500 dark:text-[#888]">
+        <p className="truncate font-medium text-ink">{full.name}</p>
+        <p className="truncate text-xs text-soft">
           ID {full.id}{full.type && ` · ${full.type}`}
         </p>
       </div>
@@ -39,8 +39,8 @@ function CampgroundResultRow({ item }: { item: SelectedItem }) {
   return (
     <div className="flex items-center justify-between gap-3">
       <div className="min-w-0">
-        <p className="truncate font-medium text-stone-900 dark:text-[#EEE]">{full.name}</p>
-        <p className="truncate text-xs text-stone-500 dark:text-[#888]">{full.recreation_area}</p>
+        <p className="truncate font-medium text-ink">{full.name}</p>
+        <p className="truncate text-xs text-soft">{full.recreation_area}</p>
       </div>
       <Badge tone="muted" dot={false}>ID {full.id}</Badge>
     </div>
@@ -246,15 +246,15 @@ function AutoHoldField({
           aria-controls={infoId}
           onClick={() => setInfoOpen((o) => !o)}
           className={
-            "flex h-5 w-5 items-center justify-center rounded-full border border-sand-200 text-xs text-stone-500 " +
-            "hover:bg-sand-100 dark:border-[#222] dark:text-[#888] dark:hover:bg-[#222]"
+            "flex h-5 w-5 items-center justify-center rounded-full border border-line-strong text-xs text-soft " +
+            "hover:bg-raised focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
           }
         >
           i
         </button>
       </div>
       {infoOpen && (
-        <p id={infoId} className="rounded-lg bg-sand-100 p-3 text-xs text-stone-600 dark:bg-[#1A1A1A] dark:text-[#AAA]">
+        <p id={infoId} className="rounded-xl bg-muted-bg p-3 text-xs text-soft">
           When a matching site opens, CampBuddy signs in to your Recreation.gov account and adds it
           to your cart, which holds it for 15 minutes. You still check out and pay yourself. Your
           alert is sent either way. Uses the Recreation.gov login saved in Settings. Auto-hold
@@ -262,9 +262,9 @@ function AutoHoldField({
         </p>
       )}
       {!hasRecgovCredentials && (
-        <p className="text-xs text-stone-500 dark:text-[#888]">
+        <p className="text-xs text-soft">
           Save your Recreation.gov login in{" "}
-          <Link to="/settings" className="font-medium text-forest-700 underline dark:text-forest-400">
+          <Link to="/settings" className="font-semibold text-good underline">
             Settings
           </Link>{" "}
           to use auto-hold.

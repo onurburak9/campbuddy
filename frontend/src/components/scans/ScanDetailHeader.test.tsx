@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -28,6 +28,18 @@ function wrap(ui: React.ReactNode) {
   return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
 }
 
+const inFiveMin = () => new Date(Date.now() + 5 * 60_000).toISOString();
+
+beforeEach(() => {
+  server.use(
+    http.get("/api/v1/scans/7/stats", () =>
+      HttpResponse.json({ sites_found: 0, in_cart: 0, total_runs: 3, success_rate: 100, hit_rate: 0, next_run_at: inFiveMin(), last_run_duration_seconds: 4.1 }),
+    ),
+    http.get("/api/v1/search/recreation-areas/resolve", () => HttpResponse.json([{ id: 2991, name: "Yosemite National Park" }])),
+    http.get("/api/v1/search/campgrounds/resolve", () => HttpResponse.json([{ id: 232447, name: "Upper Pines", recreation_area: "Yosemite National Park" }])),
+  );
+});
+
 describe("ScanDetailHeader", () => {
   it("pauses an active scan", async () => {
     let paused = false;
@@ -40,20 +52,45 @@ describe("ScanDetailHeader", () => {
     await waitFor(() => expect(paused).toBe(true));
   });
 
-  it("shows scan id, campground ids, polling interval and notifications", () => {
-    wrap(<ScanDetailHeader scan={scanWithCampgrounds} onDeleted={vi.fn()} onEdit={vi.fn()} />);
-    expect(screen.getByText(/#7/)).toBeInTheDocument();
-    expect(screen.getByText(/campgrounds 232447/)).toBeInTheDocument();
-    expect(screen.getByText(/10 min/)).toBeInTheDocument();
-    expect(screen.getByText(/Email/)).toBeInTheDocument();
+  it("names the places it watches in the eyebrow, never a raw id", async () => {
+    const { container } = wrap(<ScanDetailHeader scan={{ ...scanWithCampgrounds, rec_area_ids: [2991] }} onDeleted={vi.fn()} onEdit={vi.fn()} />);
+    expect(container).not.toHaveTextContent(/2991|232447/);
+    expect(await screen.findByText("Upper Pines · Yosemite National Park")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: "Yosemite" })).toBeInTheDocument();
   });
 
-  it("deletes after confirm and calls onDeleted", async () => {
+  it("counts places when there are several", () => {
+    wrap(<ScanDetailHeader scan={{ ...scanWithCampgrounds, campground_ids: [1, 2, 3] }} onDeleted={vi.fn()} onEdit={vi.fn()} />);
+    expect(screen.getByText("3 campgrounds")).toBeInTheDocument();
+  });
+
+  it("says it's watching and when it checks next", async () => {
+    wrap(<ScanDetailHeader scan={scan} onDeleted={vi.fn()} onEdit={vi.fn()} />);
+    expect(screen.getByText("Watching")).toBeInTheDocument();
+    expect(await screen.findByText("next check in 5 min")).toBeInTheDocument();
+  });
+
+  it("says a paused scan is paused, with no next check", async () => {
+    wrap(<ScanDetailHeader scan={{ ...scan, status: "paused" }} onDeleted={vi.fn()} onEdit={vi.fn()} />);
+    expect(screen.getByText("Paused")).toBeInTheDocument();
+    expect(screen.queryByText("Watching")).toBeNull();
+    expect(screen.getByRole("button", { name: "Resume" })).toBeInTheDocument();
+    expect(screen.queryByText(/next check/)).toBeNull();
+  });
+
+  it("keeps Delete off the everyday tabs", () => {
+    wrap(<ScanDetailHeader scan={scan} tab="overview" onDeleted={vi.fn()} onEdit={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: /delete/i })).toBeNull();
+    expect(screen.getByRole("button", { name: "Edit" })).toBeInTheDocument();
+  });
+
+  it("deletes from the Settings tab after confirm and calls onDeleted", async () => {
     vi.spyOn(window, "confirm").mockReturnValue(true);
     server.use(http.delete("/api/v1/scans/7", () => new HttpResponse(null, { status: 204 })));
     const onDeleted = vi.fn();
-    wrap(<ScanDetailHeader scan={scan} onDeleted={onDeleted} onEdit={vi.fn()} />);
-    await userEvent.click(screen.getByRole("button", { name: /delete/i }));
+    wrap(<ScanDetailHeader scan={scan} tab="settings" onDeleted={onDeleted} onEdit={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Delete scan" }));
     await waitFor(() => expect(onDeleted).toHaveBeenCalled());
   });
 

@@ -47,10 +47,12 @@ export function RunHistoryTab({ scanId }: { scanId: number }) {
       {isLoading ? (
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : !runs || runs.length === 0 ? (
-        <p className="py-8 text-center text-sm text-stone-400">No runs in this range</p>
+        <p className="py-8 text-center text-sm text-soft">No runs in this range</p>
       ) : (
         <>
-          {runs.map((r) => <RunRow key={r.id} scanId={scanId} run={r} />)}
+          <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">
+            {runs.map((r) => <RunRow key={r.id} scanId={scanId} run={r} />)}
+          </div>
           <Pagination
             page={page}
             hasNext={totalPages != null ? page < totalPages : runs.length === pageSize}

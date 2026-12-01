@@ -17,7 +17,12 @@ import type { Scan } from "../../types/index";
 // Recreation Area coverage (GET /search/recreation-areas/coverage) is fetched
 // by the scan form and Configuration card; these tests don't exercise it.
 beforeEach(() => {
-  server.use(http.get("/api/v1/search/recreation-areas/coverage", () => HttpResponse.json([])));
+  server.use(
+    http.get("/api/v1/search/recreation-areas/coverage", () => HttpResponse.json([])),
+    // The header and the Configuration card name the places a scan watches.
+    http.get("/api/v1/search/recreation-areas/resolve", () => HttpResponse.json([])),
+    http.get("/api/v1/search/campgrounds/resolve", () => HttpResponse.json([])),
+  );
 });
 
 const scan4: Scan = {
@@ -112,8 +117,9 @@ describe("ScanDetailPanel", () => {
     // Wait for scan 4 header to appear
     await waitFor(() => expect(screen.getByText("Sequioa")).toBeInTheDocument());
 
-    // Click the Settings tab
-    await userEvent.click(screen.getByRole("tab", { name: /settings/i }));
+    // The header's Edit opens the Settings tab's form
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("tab", { name: /settings/i })).toHaveAttribute("aria-selected", "true");
 
     // The Settings form should show "Sequioa" in the name input
     await waitFor(() =>
@@ -141,6 +147,9 @@ describe("ScanDetailPanel", () => {
     // Wait for scan 5 header
     await waitFor(() => expect(screen.getByText("Jul Trip")).toBeInTheDocument());
 
+    // A new scan starts on the summary; open its form.
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
+
     // The Settings tab should now show "Jul Trip" — NOT "Sequioa"
     await waitFor(() =>
       expect(screen.getByDisplayValue("Jul Trip")).toBeInTheDocument()
@@ -151,7 +160,7 @@ describe("ScanDetailPanel", () => {
   it.each([
     ["/scans/4", "Overview"],
     ["/scans/4/results", "Results"],
-    ["/scans/4/runs", "Run History"],
+    ["/scans/4/runs", "Run history"],
     ["/scans/4/settings", "Settings"],
   ])("opens %s on the %s tab", async (path, tab) => {
     stubScan4();
@@ -176,7 +185,7 @@ describe("ScanDetailPanel", () => {
     expect(screen.getByTestId("where")).toHaveTextContent("/scans/4/results");
     expect(selectedTab()).toHaveTextContent("Results");
 
-    await userEvent.click(screen.getByRole("tab", { name: "Run History" }));
+    await userEvent.click(screen.getByRole("tab", { name: "Run history" }));
     expect(screen.getByTestId("where")).toHaveTextContent("/scans/4/runs");
 
     await userEvent.click(screen.getByRole("tab", { name: "Overview" }));

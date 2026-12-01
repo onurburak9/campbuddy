@@ -57,3 +57,32 @@ export function formatInterval(seconds: number): string {
   if (seconds % 60 === 0) return `${seconds / 60} min`;
   return `${seconds} sec`;
 }
+
+/** "STANDARD NONELECTRIC" → "Standard nonelectric", as Recreation.gov's types read in a sentence. */
+export function sentenceCase(text: string): string {
+  const lower = text.toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
+/** A check's time: "03:12" today, "Jan 3, 03:12" before that. */
+export function clockTime(iso: string, now: Date = new Date()): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString()) return time;
+  return `${d.toLocaleDateString(undefined, { month: "short", day: "numeric" })}, ${time}`;
+}
+
+/** Nights between two YYYY-MM-DD dates. */
+export function nightsBetween(start: string, end: string): number {
+  return Math.round((new Date(`${end}T12:00:00`).getTime() - new Date(`${start}T12:00:00`).getTime()) / 86_400_000);
+}
+
+/** How long a site stayed open: "briefly", "18 min", "3 hr", "2 days". */
+export function openFor(firstSeen: string, lastSeen: string): string {
+  const mins = Math.round((new Date(lastSeen).getTime() - new Date(firstSeen).getTime()) / 60_000);
+  if (mins < 1) return "briefly";
+  if (mins < 60) return `${mins} min`;
+  const hours = Math.round(mins / 60);
+  if (hours < 48) return `${hours} hr`;
+  return `${Math.round(hours / 24)} days`;
+}
