@@ -51,6 +51,18 @@ test("the campsite scene renders in the hero", async ({ page }) => {
   expect(box!.height).toBeGreaterThan(300);
 });
 
+for (const mode of ["day", "night"] as const) {
+  test(`contour dividers separate the sections by ${mode}`, async ({ page }) => {
+    await openIn(page, mode);
+    const dividers = page.getByTestId("contour-divider");
+    await expect(dividers).toHaveCount(3);
+    for (const d of await dividers.all()) {
+      await d.scrollIntoViewIfNeeded();
+      await expect(d).toBeVisible();
+    }
+  });
+}
+
 test("privacy page is reachable from the footer", async ({ page }) => {
   await openIn(page, "day");
   await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
@@ -68,5 +80,16 @@ test.describe("on a phone", () => {
     expect(overflow).toBeLessThanOrEqual(0);
     // Touch screens give swipes back to the page instead of rotating the island.
     await expect(page.locator("#top canvas")).toHaveCSS("touch-action", "pan-y", { timeout: 20_000 });
+  });
+
+  test("the contour dividers span the screen", async ({ page }) => {
+    await openIn(page, "day");
+    const dividers = page.getByTestId("contour-divider");
+    await expect(dividers).toHaveCount(3);
+    for (const d of await dividers.all()) {
+      await d.scrollIntoViewIfNeeded();
+      await expect(d).toBeVisible();
+      expect((await d.boundingBox())!.width).toBeCloseTo(390, 0);
+    }
   });
 });

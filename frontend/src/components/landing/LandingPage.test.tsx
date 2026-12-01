@@ -48,6 +48,21 @@ describe("LandingPage", () => {
     );
   });
 
+  it("puts a hidden contour divider between each pair of sections", () => {
+    const { container } = renderIn(<LandingPage />);
+    const main = container.querySelector("main")!;
+    const sequence = Array.from(main.children).map((el) =>
+      el.getAttribute("data-testid") === "contour-divider" ? "divider" : el.id || el.getAttribute("aria-label"),
+    );
+    expect(sequence).toEqual(["top", "divider", "how-it-works", "divider", "how-we-camp", "divider", "Get started"]);
+    screen.getAllByTestId("contour-divider").forEach((d) => {
+      expect(d).toHaveAttribute("aria-hidden", "true");
+      // Colored by the token, so the lines follow day and night.
+      expect(d).toHaveAttribute("stroke", "var(--ink)");
+      expect(d.querySelectorAll("path")).toHaveLength(2);
+    });
+  });
+
   it("loads the campsite scene in the hero", async () => {
     renderIn(<LandingPage />);
     expect(await screen.findByTestId("campsite-scene")).toBeInTheDocument();

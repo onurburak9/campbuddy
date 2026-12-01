@@ -3,6 +3,7 @@ import { Hero } from "./Hero";
 import { HowItWorks } from "./HowItWorks";
 import { HowWeCamp } from "./HowWeCamp";
 import { FinalCta } from "./FinalCta";
+import { ContourDivider } from "./ContourDivider";
 import { LandingFooter } from "./LandingFooter";
 import { useDayNight } from "./dayNight";
 
@@ -18,8 +19,11 @@ export function LandingPage() {
       <LandingNav overlay toggle={{ night, onChange: setNight }} />
       <main>
         <Hero night={night} />
+        <ContourDivider />
         <HowItWorks />
+        <ContourDivider />
         <HowWeCamp />
+        <ContourDivider />
         <FinalCta />
       </main>
       <LandingFooter />
