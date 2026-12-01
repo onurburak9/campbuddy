@@ -5,7 +5,10 @@ import { MemoryRouter } from "react-router-dom";
 import { MODE_KEY, ModeProvider } from "../../contexts/ModeContext";
 
 vi.mock("../layout/IconSidebar", () => ({ IconSidebar: () => <div data-testid="sidebar" /> }));
-vi.mock("./ProfileForm", () => ({ ProfileForm: () => <div>profile-form</div> }));
+vi.mock("./ProfileForm", () => ({
+  // Look goes in the middle of the form, as `between`.
+  ProfileForm: ({ between }: { between?: React.ReactNode }) => <div>profile-form{between}</div>,
+}));
 vi.mock("../../contexts/AuthContext", () => ({
   useAuth: () => ({ user: { id: 1, email: "a@b.c", scan_limit: 5, scans_used: 0, has_telegram: true } }),
 }));
@@ -20,7 +23,8 @@ describe("SettingsPage", () => {
   it("renders a mobile header with a hamburger and the Settings title", () => {
     renderPage();
     expect(screen.getByRole("button", { name: /open menu/i })).toBeInTheDocument();
-    expect(screen.getByText("Settings")).toBeInTheDocument();
+    expect(within(screen.getByRole("main")).getByRole("heading", { level: 1, name: "Settings" })).toBeInTheDocument();
+    expect(screen.getByText("your account")).toBeInTheDocument();
     expect(screen.getByText("profile-form")).toBeInTheDocument();
   });
 

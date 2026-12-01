@@ -17,10 +17,15 @@ describe("AdminUsersTab", () => {
       { id: 2, email: "user@e.com", is_admin: false, scan_limit: 5, scans_used: 0, has_telegram: false, created_at: "2026-01-02T00:00:00Z" },
     ])));
     renderTab();
-    expect(await screen.findByText("admin@e.com")).toBeInTheDocument();
-    expect(screen.getByText("user@e.com")).toBeInTheDocument();
-    expect(screen.getByText("2 / 5")).toBeInTheDocument();
-    expect(screen.getByText("Admin")).toBeInTheDocument();
+    // Addresses are masked; the role, scans and Telegram read plainly.
+    expect(await screen.findByText("a***@e.com")).toBeInTheDocument();
+    expect(screen.getByText("u***@e.com")).toBeInTheDocument();
+    expect(screen.queryByText("admin@e.com")).not.toBeInTheDocument();
+    expect(screen.getByText("2 / 5")).toHaveClass("font-code");
+    expect(screen.getByText("Admin")).toHaveClass("text-info");
+    expect(screen.getByText("Camper")).toHaveClass("text-soft");
+    expect(screen.getByText("Connected")).toBeInTheDocument();
+    expect(screen.getByText("—")).toBeInTheDocument();
   });
 
   it("shows an empty state when there are no users", async () => {

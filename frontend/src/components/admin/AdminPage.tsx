@@ -28,14 +28,21 @@ export function AdminPage() {
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />
-      <div className="flex flex-1 flex-col overflow-hidden">
+      {/* min-w-0: a wide table scrolls inside its panel instead of widening the page. */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <MobileTopBar title="Admin" onOpenSidebar={() => setSidebarOpen(true)} />
-        <div className="flex flex-1 flex-col overflow-y-auto p-4 md:p-6">
-          <Tabs tabs={TABS} active={activeTab} onChange={setActiveTab} />
-          <div className="mt-4 overflow-x-auto rounded-lg border border-sand-200 dark:border-[#222]">
+        <main className="flex flex-1 flex-col overflow-y-auto px-4 py-6 md:px-7 md:py-[22px]">
+          <p className="font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">admin</p>
+          <h1 className="mb-3.5 mt-1.5 text-[30px] font-[780] tracking-[-0.03em] text-ink">People and scans</h1>
+          <div>
+            <Tabs label="Admin sections" tabs={TABS} active={activeTab} onChange={setActiveTab} />
+          </div>
+          {/* The table scrolls inside its panel on a phone, never the page. `relative`
+              keeps its sr-only header labels (absolutely placed) inside the scroll too. */}
+          <div className="relative mt-4 overflow-x-auto rounded-[18px] border border-line bg-surface">
             {activeTab === "users" ? <AdminUsersTab /> : <AdminScansTab />}
           </div>
-        </div>
+        </main>
       </div>
     </div>
   );

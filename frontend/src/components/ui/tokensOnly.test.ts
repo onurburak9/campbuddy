@@ -9,7 +9,7 @@ const sources = import.meta.glob(["./*.tsx", "!./*.test.tsx"], { query: "?raw", 
 const authSources = import.meta.glob(["../auth/*.tsx", "!../auth/*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
 // So is the app shell (#117): the menu bar, the scan list, the phone's top bar and the page frame.
-// Other app pages join as they move to tokens (#118–#121).
+// Other app pages join as they move to tokens (#121).
 const shellSources = import.meta.glob(
   [
     "../layout/IconSidebar.tsx",
@@ -54,6 +54,22 @@ const scanPageSources = import.meta.glob(
     "../scans/ScanForm.tsx",
     "../scans/CoverageSummary.tsx",
     "../scans/ScanNotFound.tsx",
+  ],
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
+
+// And account settings and admin (#120). ConfigCard, in the admin scan view, is
+// covered with the scan page above.
+const settingsAdminSources = import.meta.glob(
+  [
+    "../settings/SettingsPage.tsx",
+    "../settings/ProfileForm.tsx",
+    "../settings/LookSetting.tsx",
+    "../admin/AdminPage.tsx",
+    "../admin/AdminScansTab.tsx",
+    "../admin/AdminUsersTab.tsx",
+    "../admin/AdminScanDetailPanel.tsx",
+    "../admin/adminTable.ts",
   ],
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
@@ -128,5 +144,19 @@ describe("new-scan wizard", () => {
 
   it.each(Object.entries(wizardSources))("%s has no dark: overrides or hex colors", (_file, src) => {
     expectTokensOnly(src);
+  });
+});
+
+describe("settings and admin", () => {
+  it("finds every settings and admin file", () => {
+    expect(Object.keys(settingsAdminSources)).toHaveLength(8);
+  });
+
+  it.each(Object.entries(settingsAdminSources))("%s has no dark: overrides or hex colors", (_file, src) => {
+    expectTokensOnly(src);
+  });
+
+  it.each(Object.entries(settingsAdminSources))("%s has no emoji or symbol marks", (_file, src) => {
+    expect(src).not.toMatch(/\p{Extended_Pictographic}|[✓✔✗]/u);
   });
 });
