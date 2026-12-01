@@ -64,7 +64,7 @@ test.describe("scan deep links when signed out", () => {
 
     await page.getByLabel("Email").fill(TEST_USER.email);
     await page.getByLabel("Password").fill("pw");
-    await page.getByRole("button", { name: "Sign In" }).click();
+    await page.getByRole("button", { name: "Log in" }).click();
 
     await expect(page).toHaveURL(/\/scans\/22\/results$/);
     await expectScanOnTab(page, "Yosemite July", "Results");

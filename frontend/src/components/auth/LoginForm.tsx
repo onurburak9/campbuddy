@@ -5,6 +5,7 @@ import { ApiError } from "../../api/client";
 import { loginRedirectTarget } from "../../lib/loginRedirect";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
+import { AuthActions, AuthError, AuthFootnote, AuthHeading, footnoteLinkClasses, quietLinkClasses } from "./AuthLayout";
 
 export function LoginForm() {
   const { login } = useAuth();
@@ -31,25 +32,26 @@ export function LoginForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-[#EEE]">Welcome back</h1>
-        <p className="text-sm text-stone-500 dark:text-[#888]">Sign in to your account</p>
+    <form onSubmit={onSubmit}>
+      <AuthHeading eyebrow="welcome back" title="Log in">
+        We've been keeping watch.
+      </AuthHeading>
+      <div className="space-y-3">
+        <Input id="email" label="Email" type="email" autoComplete="email"
+          value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Input id="password" label="Password" type="password" autoComplete="current-password"
+          value={password} onChange={(e) => setPassword(e.target.value)} required />
       </div>
-      <Input id="email" label="Email" type="email" autoComplete="email"
-        value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <Input id="password" label="Password" type="password" autoComplete="current-password"
-        value={password} onChange={(e) => setPassword(e.target.value)} required />
-      <div className="text-right">
-        <Link to="/forgot-password" className="text-sm text-forest-600 hover:underline">Forgot password?</Link>
-      </div>
-      {error && <p className="text-sm text-[#DC2626]">{error}</p>}
-      <Button type="submit" disabled={busy} className="w-full">
-        {busy ? "Signing in…" : "Sign In"}
-      </Button>
-      <p className="text-sm text-stone-500 dark:text-[#888]">
-        Need an account? <Link to="/register" className="text-forest-600 hover:underline">Create one</Link>
-      </p>
+      {error && <AuthError>{error}</AuthError>}
+      <AuthActions>
+        <Link to="/forgot-password" className={quietLinkClasses}>Forgot password?</Link>
+        <Button type="submit" disabled={busy}>
+          {busy ? "Logging in…" : "Log in"}
+        </Button>
+      </AuthActions>
+      <AuthFootnote>
+        New here? <Link to="/register" className={footnoteLinkClasses}>Start watching, free</Link>
+      </AuthFootnote>
     </form>
   );
 }

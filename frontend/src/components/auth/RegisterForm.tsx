@@ -4,6 +4,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { ApiError } from "../../api/client";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
+import { AuthActions, AuthError, AuthFootnote, AuthHeading, footnoteLinkClasses } from "./AuthLayout";
 
 export function RegisterForm() {
   const { register } = useAuth();
@@ -34,24 +35,27 @@ export function RegisterForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-[#EEE]">Create an account</h1>
-        <p className="text-sm text-stone-500 dark:text-[#888]">Start tracking campsite availability</p>
+    <form onSubmit={onSubmit}>
+      <AuthHeading eyebrow="new here" title="Create an account">
+        Pick a campground next. We'll keep watch.
+      </AuthHeading>
+      <div className="space-y-3">
+        <Input id="email" label="Email" type="email" autoComplete="email"
+          value={email} onChange={(e) => setEmail(e.target.value)} required />
+        <Input id="password" label="Password" type="password" autoComplete="new-password"
+          value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
+        <Input id="confirm-password" label="Confirm password" type="password" autoComplete="new-password"
+          value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
       </div>
-      <Input id="email" label="Email" type="email" autoComplete="email"
-        value={email} onChange={(e) => setEmail(e.target.value)} required />
-      <Input id="password" label="Password" type="password" autoComplete="new-password"
-        value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
-      <Input id="confirm-password" label="Confirm password" type="password" autoComplete="new-password"
-        value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
-      {error && <p className="text-sm text-[#DC2626]">{error}</p>}
-      <Button type="submit" disabled={busy} className="w-full">
-        {busy ? "Creating account…" : "Create Account"}
-      </Button>
-      <p className="text-sm text-stone-500 dark:text-[#888]">
-        Already have an account? <Link to="/login" className="text-forest-600 hover:underline">Sign in</Link>
-      </p>
+      {error && <AuthError>{error}</AuthError>}
+      <AuthActions>
+        <Button type="submit" disabled={busy} className="ml-auto">
+          {busy ? "Creating account…" : "Create account"}
+        </Button>
+      </AuthActions>
+      <AuthFootnote>
+        Already have an account? <Link to="/login" className={footnoteLinkClasses}>Log in</Link>
+      </AuthFootnote>
     </form>
   );
 }

@@ -12,7 +12,7 @@ const menuBar = (page: Page) => page.locator("nav").filter({ has: page.getByRole
 async function logIn(page: Page) {
   await page.getByLabel("Email").fill(TEST_USER.email);
   await page.getByLabel("Password").fill("pw");
-  await page.getByRole("button", { name: "Sign In" }).click();
+  await page.getByRole("button", { name: "Log in" }).click();
 }
 
 test("a first visit follows the device on every page, live", async ({ page }) => {
