@@ -5,7 +5,10 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
+from pathlib import Path
+from urllib.parse import urlsplit
 
+from playwright_service import debug_artifacts
 from playwright_service.login_outcome import (
     AUTH_LIKE,
     AUTH_PATH,
@@ -15,6 +18,7 @@ from playwright_service.login_outcome import (
     classify_login,
     login_event,
     looks_blocked,
+    reply_shape,
 )
 
 logger = logging.getLogger(__name__)
@@ -47,11 +51,30 @@ ORDER_DETAILS_PATH = "/camping/reservations/orderdetails"
 # display); this switch exists only for local debugging.
 HEADLESS_ENV_VAR = "PLAYWRIGHT_HEADLESS"
 
+NAV_TIMEOUT_MS = 30_000
+FORM_TIMEOUT_MS = 30_000
+H1_TIMEOUT_MS = 30_000
+BANNER_TIMEOUT_MS = 1_000
+CART_BUTTON_TIMEOUT_MS = 15_000
 LOGIN_TIMEOUT_MS = 45_000
 # The logged-in marker is polled rather than awaited in one 45s call, so a
 # rejection from the auth endpoint ends the wait as soon as it arrives.
 LOGIN_POLL_MS = 1_000
 ORDER_DETAILS_TIMEOUT_MS = 20_000
+# Human-like typing of email + password plus the jitters around it.
+TYPING_BUDGET_MS = 15_000
+# The jitters and settle time around one site's add.
+SITE_JITTER_BUDGET_MS = 5_000
+
+# Worst case the sidecar can spend, assembled from the timeouts above. The
+# app's HTTP timeout must exceed these (core/booking.py, enforced by a test):
+# when it didn't, the app gave up 7s before the sidecar answered and the
+# sign-in detail was lost (scan 24, Dec 1).
+LOGIN_WORST_CASE_MS = (NAV_TIMEOUT_MS + FORM_TIMEOUT_MS + TYPING_BUDGET_MS
+                       + LOGIN_TIMEOUT_MS + debug_artifacts.SCREENSHOT_TIMEOUT_MS)
+SITE_WORST_CASE_MS = (NAV_TIMEOUT_MS + H1_TIMEOUT_MS + BANNER_TIMEOUT_MS
+                      + CART_BUTTON_TIMEOUT_MS + ORDER_DETAILS_TIMEOUT_MS
+                      + SITE_JITTER_BUDGET_MS)
 STOP_TIMEOUT_SECONDS = 30
 
 # Patches the most common headless-detection vectors. Deliberately does NOT
@@ -117,6 +140,24 @@ def _browser_build(page) -> str | None:
         return None
 
 
+MAX_LOGGED_REQUESTS = 50
+
+# Facts about the page at the moment a sign-in is given up on. inner_width,
+# path and modal_open go to Grafana; header and headings (which can show the
+# account holder's name) only to the local debug file.
+PAGE_FACTS_JS = """() => ({
+  inner_width: window.innerWidth,
+  path: location.pathname,
+  title: document.title,
+  modal_open: !!document.querySelector(%r),
+  header: [...document.querySelectorAll('header button, header a, nav button')].slice(0, 30)
+    .map(e => [e.tagName, e.getAttribute('aria-label'), (e.innerText || '').trim().slice(0, 60)]),
+  headings: [...document.querySelectorAll('[role=dialog], [role=alertdialog], [role=alert], h1, h2')]
+    .map(e => (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 200))
+    .filter(Boolean).slice(0, 10),
+})""" % PASSWORD_SELECTOR
+
+
 def _watch_auth_replies(signals: dict):
     """A response handler that records the sign-in endpoint's reply.
 
@@ -125,21 +166,31 @@ def _watch_auth_replies(signals: dict):
     """
     def on_response(resp):
         try:
-            if resp.request.method != "POST":
-                return
             url = resp.url
             if "recreation.gov" not in url:
                 return
+            method = resp.request.method
+            path = urlsplit(url).path
+            is_navigation = getattr(resp.request, "resource_type", None) == "document"
+            if (signals["submitted"] and len(signals["requests"]) < MAX_LOGGED_REQUESTS
+                    and (method != "GET" or "/api/" in path or is_navigation)):
+                # Local debug file only: method, path, status. No query
+                # strings, no bodies.
+                signals["requests"].append([method, path, resp.status])
+            if method != "POST":
+                return
             if AUTH_PATH in url:
                 signals["auth_status"] = resp.status
-                # A 2xx is the JWT plus the account object (#77): read nothing
-                # from it, not even an innocuous-looking message field.
-                if resp.status >= 400:
-                    try:
-                        signals["auth_error"] = auth_error_text(resp.text())
-                    except Exception:
-                        signals["auth_error"] = None
-            elif signals["submitted"] and AUTH_LIKE.search(url.split("?", 1)[0]):
+                signals["auth_replies"] += 1
+                try:
+                    body = resp.text()
+                except Exception:
+                    body = None
+                # From a 2xx (JWT plus the account object, #77) only key names
+                # and top-level auth-flow flags are taken — see reply_shape.
+                signals["auth_shape"] = reply_shape(body)
+                signals["auth_error"] = auth_error_text(body) if resp.status >= 400 else None
+            elif signals["submitted"] and AUTH_LIKE.search(path):
                 signals["unmatched_auth_posts"] += 1
         except Exception as e:  # never let observability break the login
             logger.warning("Auth response handler failed: %s", e)
@@ -148,9 +199,9 @@ def _watch_auth_replies(signals: dict):
 
 def _drive_login(page, email: str, password: str, signals: dict) -> None:
     # /log-in redirects to the homepage and renders sign-in as a modal.
-    page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=30_000)
+    page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
     try:
-        page.wait_for_selector(EMAIL_SELECTOR, timeout=30_000)
+        page.wait_for_selector(EMAIL_SELECTOR, timeout=FORM_TIMEOUT_MS)
     except PlaywrightTimeout:
         try:
             body = page.evaluate("() => document.body ? document.body.innerText.slice(0, 2000) : ''")
@@ -159,6 +210,7 @@ def _drive_login(page, email: str, password: str, signals: dict) -> None:
             pass
         return
     signals["form_rendered"] = True
+    signals["form_ms"] = _elapsed_ms(signals["started"])
     _jitter(600, 1200)
     _human_type(page, EMAIL_SELECTOR, email)
     _jitter(400, 800)
@@ -168,8 +220,14 @@ def _drive_login(page, email: str, password: str, signals: dict) -> None:
     submit.hover()
     _jitter(200, 500)
     signals["submitted"] = True
+    signals["submitted_at"] = time.monotonic()
     submit.click()
+    # Bounded by the clock *and* a count: each poll can take longer than
+    # LOGIN_POLL_MS on a slow host, and the count alone let the wait overrun.
+    deadline = signals["submitted_at"] + LOGIN_TIMEOUT_MS / 1000
     for _ in range(LOGIN_TIMEOUT_MS // LOGIN_POLL_MS):
+        if signals["auth_status"] is not None:
+            _start_trace(page)
         try:
             page.wait_for_selector(LOGGED_IN_SELECTOR, timeout=LOGIN_POLL_MS)
             signals["logged_in"] = True
@@ -178,15 +236,70 @@ def _drive_login(page, email: str, password: str, signals: dict) -> None:
             status = signals["auth_status"]
             if status is not None and status >= 400:
                 return
+            if time.monotonic() >= deadline:
+                return
 
 
-def _log_login(page, signals: dict, started: float, detail: str | None, **extra) -> None:
+def _page_facts(page) -> dict:
+    try:
+        facts = page.evaluate(PAGE_FACTS_JS)
+        return facts if isinstance(facts, dict) else {}
+    except Exception as e:
+        logger.warning("Page facts not collected: %s", type(e).__name__)
+        return {}
+
+
+def _capture_failure(page, signals: dict, detail: str, facts: dict) -> str | None:
+    """Screenshot + facts file for a failed sign-in. Returns the session id if
+    anything was written. Never raises: evidence must not change the outcome."""
+    session = _current_session()
+    directory = session["dir"]
+    if directory is None:
+        return None
+    sid = session["id"]
+    written = False
+    try:
+        shot = directory / f"{sid}-login.png"
+        page.screenshot(path=str(shot), full_page=True,
+                        timeout=debug_artifacts.SCREENSHOT_TIMEOUT_MS)
+        debug_artifacts.restrict(shot)
+        written = True
+    except Exception as e:
+        logger.warning("Failure screenshot not saved: %s", type(e).__name__)
+    try:
+        debug_artifacts.write_json(directory, f"{sid}-login.json", {
+            "session": sid,
+            "login_detail": detail,
+            "auth_status": signals["auth_status"],
+            "auth_replies": signals["auth_replies"],
+            "auth_error": signals["auth_error"],
+            "auth_shape": signals["auth_shape"],
+            "requests_after_submit": signals["requests"],
+            "form_ms": signals["form_ms"],
+            "submit_ms": signals["submit_ms"],
+            "browser": _browser_build(page),
+            "page": facts,
+        })
+        written = True
+    except Exception as e:
+        logger.warning("Failure facts not saved: %s", type(e).__name__)
+    debug_artifacts.prune(directory)
+    return sid if written else None
+
+
+def _log_login(page, signals: dict, detail: str | None, **extra) -> None:
+    shape = signals["auth_shape"] or {}
     logger.info(login_event(
         result="success" if detail is None else "failure",
         login_detail=detail,
         auth_status=signals["auth_status"],
+        auth_replies=signals["auth_replies"],
         unmatched_auth_posts=signals["unmatched_auth_posts"],
-        duration_ms=_elapsed_ms(started),
+        auth_flags=",".join(shape.get("flags") or []) or None,
+        auth_keys=",".join(shape.get("keys") or []) or None,
+        duration_ms=_elapsed_ms(signals["started"]),
+        form_ms=signals["form_ms"],
+        submit_ms=signals["submit_ms"],
         browser=_browser_build(page),
         **extra,
         auth_error=signals["auth_error"],
@@ -195,11 +308,24 @@ def _log_login(page, signals: dict, started: float, detail: str | None, **extra)
 
 def _login(page, email: str, password: str) -> None:
     """Sign in, or raise LoginFailed saying why. Emits one recgov_login event."""
-    started = time.monotonic()
+    # Normally inside _with_page's session; called directly (selector_check,
+    # tests), _login owns a session of its own for the duration.
+    owns_session = _session_state["active"] is None
+    if owns_session:
+        _begin_session()
+    try:
+        _login_in_session(page, email, password)
+    finally:
+        if owns_session:
+            _session_state["active"] = None
+
+
+def _login_in_session(page, email: str, password: str) -> None:
     signals = {
+        "started": time.monotonic(), "form_ms": None, "submitted_at": None, "submit_ms": None,
         "form_rendered": False, "blocked_page": False, "submitted": False,
-        "auth_status": None, "auth_error": None, "unmatched_auth_posts": 0,
-        "logged_in": False,
+        "auth_status": None, "auth_error": None, "auth_replies": 0, "auth_shape": None,
+        "unmatched_auth_posts": 0, "requests": [], "logged_in": False,
     }
     on_response = _watch_auth_replies(signals)
     page.on("response", on_response)
@@ -209,13 +335,26 @@ def _login(page, email: str, password: str) -> None:
         # Navigation errors and the like: not a classified rejection, but they
         # must still show up in the recgov_login stream. Type only — messages
         # can embed URLs and page text.
-        _log_login(page, signals, started, DETAIL_UNKNOWN, error_type=type(e).__name__)
+        _log_login(page, signals, DETAIL_UNKNOWN, error_type=type(e).__name__)
         raise
     finally:
         page.remove_listener("response", on_response)
+        if signals["submitted_at"] is not None:
+            signals["submit_ms"] = _elapsed_ms(signals["submitted_at"])
 
     detail = classify_login(signals)
-    _log_login(page, signals, started, detail)
+    if detail is None:
+        _log_login(page, signals, None)
+    else:
+        facts = _page_facts(page)
+        artifact = _capture_failure(page, signals, detail, facts)
+        _log_login(
+            page, signals, detail,
+            inner_width=facts.get("inner_width"),
+            url_path=(facts.get("path") or "")[:80] or None,
+            modal_open=None if "modal_open" not in facts else str(bool(facts["modal_open"])).lower(),
+            artifact=artifact,
+        )
     if detail is not None:
         raise LoginFailed(detail, status=signals["auth_status"],
                           server_error=signals["auth_error"])
@@ -232,15 +371,15 @@ def _add_single(page, booking_url: str, check_in: str, check_out: str) -> dict:
     check_out_date = datetime.strptime(check_out.strip(), "%m-%d-%Y").date()
     _set_search_session(page, check_in_date, check_out_date)
     _jitter(400, 800)
-    page.goto(booking_url, wait_until="domcontentloaded", timeout=30_000)
-    page.wait_for_selector("h1", timeout=30_000)
+    page.goto(booking_url, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
+    page.wait_for_selector("h1", timeout=H1_TIMEOUT_MS)
     _jitter(1500, 2500)
     try:
-        page.click("button:has-text('Ignore')", timeout=1_000)
+        page.click("button:has-text('Ignore')", timeout=BANNER_TIMEOUT_MS)
         _jitter(300, 600)
     except PlaywrightTimeout:
         pass
-    page.wait_for_selector(CART_SELECTOR, timeout=15_000)
+    page.wait_for_selector(CART_SELECTOR, timeout=CART_BUTTON_TIMEOUT_MS)
 
     add_button = page.locator(CART_SELECTOR)
     if add_button.is_disabled():
@@ -309,10 +448,76 @@ def _launch_browser(p):
     return p.chromium.launch(headless=headless, args=LAUNCH_ARGS)
 
 
-def _new_context(browser_):
-    context = browser_.new_context(**CONTEXT_OPTIONS)
+def _new_context(browser_, video_dir=None):
+    options = dict(CONTEXT_OPTIONS)
+    if video_dir is not None:
+        options["record_video_dir"] = str(video_dir)
+        options["record_video_size"] = debug_artifacts.VIDEO_SIZE
+    context = browser_.new_context(**options)
     context.add_init_script(STEALTH_JS)
     return context
+
+
+# One browser session (context) at a time runs on the browser thread, so the
+# per-session debug state can live in a module global.
+_session_state = {"active": None}
+
+
+def _begin_session() -> dict:
+    directory = debug_artifacts.debug_dir()
+    modes = debug_artifacts.enabled_modes() if directory else set()
+    session = {"id": debug_artifacts.new_session_id(), "dir": directory,
+               "modes": modes, "trace_started": False}
+    _session_state["active"] = session
+    return session
+
+
+def _current_session() -> dict:
+    return _session_state["active"]
+
+
+def _start_trace(page) -> None:
+    """Begin a trace once the auth reply has arrived: the request carrying the
+    password is over by then and never enters the trace."""
+    session = _current_session()
+    if session["trace_started"] or debug_artifacts.MODE_TRACE not in session["modes"]:
+        return
+    try:
+        page.context.tracing.start(screenshots=True, snapshots=True)
+        session["trace_started"] = True
+    except Exception as e:
+        logger.warning("Trace not started: %s", type(e).__name__)
+
+
+def _log_artifact(session: dict, kind: str, path) -> None:
+    logger.info(debug_artifacts.logfmt(
+        event="debug_artifact", session=session["id"], kind=kind, file=path.name))
+
+
+def _finish_trace(context, session: dict) -> None:
+    if not session["trace_started"]:
+        return
+    try:
+        path = session["dir"] / f"{session['id']}-trace.zip"
+        context.tracing.stop(path=str(path))
+        debug_artifacts.restrict(path)
+        _log_artifact(session, "trace", path)
+    except Exception as e:
+        logger.warning("Trace not saved: %s", type(e).__name__)
+
+
+def _finish_video(page, session: dict) -> None:
+    try:
+        video = page.video
+        if video is None:
+            return
+        src = Path(video.path())
+        dest = session["dir"] / f"{session['id']}.webm"
+        src.replace(dest)
+        debug_artifacts.restrict(dest)
+        _log_artifact(session, "video", dest)
+    except Exception as e:
+        logger.warning("Video not saved: %s", type(e).__name__)
 
 
 # The browser is launched once and kept alive. Closing a headed Chromium in
@@ -356,11 +561,24 @@ def get_shared_browser():
 
 def _with_page(work):
     """Run `work(page)` in a throwaway context on the shared browser."""
-    context = _new_context(get_shared_browser())
+    session = _begin_session()
+    video_dir = (session["dir"] / "video-tmp"
+                 if debug_artifacts.MODE_VIDEO in session["modes"] else None)
+    page = None
     try:
-        return work(context.new_page())
+        context = _new_context(get_shared_browser(), video_dir=video_dir)
+        try:
+            page = context.new_page()
+            return work(page)
+        finally:
+            _finish_trace(context, session)
+            context.close()
+            # A video is only finalised once its context is closed.
+            if video_dir is not None and page is not None:
+                _finish_video(page, session)
+                debug_artifacts.prune(session["dir"])
     finally:
-        context.close()
+        _session_state["active"] = None
 
 
 def _stop_playwright() -> None:

@@ -86,6 +86,8 @@ main.py         — scheduler entry point
 | `PLAYWRIGHT_SERVICE_URL` | no | Internal URL of Playwright sidecar (default: http://playwright:8001) |
 | `CART_ADD_MAX_SITES` | no | Max sites one scan run may add to cart (default: 5). Each add is a real 15-min hold |
 | `PLAYWRIGHT_HEADLESS` | no | Set `true` to run the sidecar browser headless. Default `false` — Recreation.gov silently rejects headless logins |
+| `PLAYWRIGHT_DEBUG_ARTIFACTS` | no | Opt-in sidecar recording: `video`, `trace` or `video,trace`. Failure screenshots are always on. Files stay on the host in `./data/debug` — see [Debugging with Grafana](docs/agents/debugging-with-grafana.md#seeing-what-the-browser-showed) |
+| `PLAYWRIGHT_DEBUG_DIR` | no | Where the sidecar writes debug files (default `/app/debug`, bind-mounted to `./data/debug`) |
 | `DATABASE_URL` | no | SQLite path (default: sqlite:///./data/campbuddy.db) |
 | `API_SECRET_KEY` | yes (api) | JWT signing key — generate with `python -c "import secrets; print(secrets.token_hex(32))"` |
 | `COOKIE_SECURE` | no | Set `true` when serving the API over HTTPS (default: false) |

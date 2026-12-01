@@ -139,3 +139,20 @@ def test_sidecar_healthy_false_on_error(respx_mock):
 def test_sidecar_healthy_false_on_http_500(respx_mock):
     respx_mock.get("http://playwright:8001/health").mock(return_value=httpx.Response(500))
     assert sidecar_healthy(make_settings()) is False
+
+
+# --------------------------------------------------------------------------
+# The app must outwait the sidecar. When it didn't, scan 24's sign-in detail
+# was lost: the app timed out at 90s, the sidecar answered at 97s.
+# --------------------------------------------------------------------------
+
+import pytest as _pytest  # noqa: E402
+
+from core.booking import batch_timeout_seconds  # noqa: E402
+
+
+@_pytest.mark.parametrize("sites", [1, 2, 5])
+def test_the_http_budget_exceeds_the_sidecars_worst_case(sites):
+    from playwright_service.browser import LOGIN_WORST_CASE_MS, SITE_WORST_CASE_MS
+    worst = (LOGIN_WORST_CASE_MS + sites * SITE_WORST_CASE_MS) / 1000
+    assert batch_timeout_seconds(sites) > worst

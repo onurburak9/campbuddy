@@ -129,3 +129,14 @@ def test_sidecar_logs_use_the_logfmt_friendly_format():
     import playwright_service.main  # noqa: F401  configures logging on import
     from playwright_service.login_outcome import LOG_FORMAT
     assert playwright_service.main.LOG_FORMAT == LOG_FORMAT
+
+
+def test_startup_logs_whether_debug_capture_is_possible(mocker, caplog):
+    """A silently unwritable debug dir would make every artifact vanish."""
+    from fastapi.testclient import TestClient
+    import playwright_service.main as main
+    mocker.patch.object(main, "shutdown_browser")
+    caplog.set_level("INFO")
+    with TestClient(main.app):
+        pass
+    assert any("event=debug_artifacts" in r.getMessage() for r in caplog.records)

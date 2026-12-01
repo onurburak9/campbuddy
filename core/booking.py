@@ -3,12 +3,18 @@ import httpx
 
 logger = logging.getLogger(__name__)
 
-# Measured against the live site: ~10s to log in (up to ~40s when Recreation.gov
-# stalls the sign-in form) and ~8s per site. The sidecar works through a batch
-# sequentially, so a fixed client-side budget silently expired part-way and
-# reported every site as failed. Scale the budget with the batch instead.
-LOGIN_OVERHEAD_SECONDS = 60.0
-PER_SITE_SECONDS = 30.0
+# The sidecar works through a batch sequentially, so the budget scales with
+# it. It must cover the sidecar's *worst* case, not a typical run: when the
+# app gives up first it records a bare "timed out" and loses the sign-in
+# detail, while the sidecar carries on (scan 24: the app gave up at 90s and
+# the sidecar answered at 97s). Typical runs are far shorter (on the
+# droplet, ~45s to reach submit and ~8s per site), so this only bites when
+# something is already wrong.
+#
+# tests/test_booking.py checks these against the sidecar's own timeout
+# constants (playwright_service/browser.py LOGIN_/SITE_WORST_CASE_MS).
+LOGIN_OVERHEAD_SECONDS = 150.0
+PER_SITE_SECONDS = 110.0
 
 
 def batch_timeout_seconds(site_count: int) -> float:

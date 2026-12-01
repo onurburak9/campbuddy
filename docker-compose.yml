@@ -57,6 +57,15 @@ services:
       dockerfile: playwright_service/Dockerfile
     expose:
       - "8001"
+    environment:
+      # Opt-in: "video", "trace" or "video,trace". Set it in .env for a
+      # debugging window, then `docker compose up -d playwright`. Failure
+      # screenshots are always on. See docs/agents/debugging-with-grafana.md.
+      PLAYWRIGHT_DEBUG_ARTIFACTS: ${PLAYWRIGHT_DEBUG_ARTIFACTS:-}
+    volumes:
+      # Failure screenshots, facts files and opt-in video/trace. Local only:
+      # they can show the account holder's name and hold session cookies.
+      - ./data/debug:/app/debug
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8001/health"]
       interval: 10s
