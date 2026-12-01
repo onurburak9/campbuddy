@@ -55,9 +55,14 @@ def _font(size: int, weight: int = 400, line: float = 1.5) -> str:
     return f"font-family:{FONT};font-size:{size}px;font-weight:{weight};line-height:{line};"
 
 
-def para(inner_html: str, *, size: int = 14, muted: bool = False, weight: int = 400,
-         margin: str = "0", align: str = "left") -> str:
-    color, cls = (MUTED, "cb-muted") if muted else (TEXT, "cb-text")
+def para(inner_html: str, *, size: int = 14, muted: bool = False, accent: bool = False,
+         weight: int = 400, margin: str = "0", align: str = "left") -> str:
+    if accent:
+        color, cls = EYEBROW, "cb-accent"
+    elif muted:
+        color, cls = MUTED, "cb-muted"
+    else:
+        color, cls = TEXT, "cb-text"
     return (f'<p class="{cls}" align="{align}" style="margin:{margin};{_font(size, weight)}'
             f'text-align:{align};color:{color};">'
             f"{inner_html}</p>")

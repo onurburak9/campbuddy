@@ -8,9 +8,9 @@ import requests
 
 # NotificationPayload is re-exported: runner and cli import it from here.
 from core.alerts import (
-    AlertScan, NotificationPayload, availability_email, availability_telegram, digest_telegram,
+    AlertScan, NotificationPayload, availability_email, availability_telegram, digest_email,
+    digest_telegram,
 )
-from core.alerts import location_label as _location_label
 from core.email_layout import build_message
 from core.pii import mask_email
 
@@ -21,12 +21,6 @@ def _smtp_send(msg, to: str, settings) -> None:
         server.starttls()
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.smtp_from, to, msg.as_string())
-
-
-def _format_dates(p: NotificationPayload) -> str:
-    start = f"{p.booking_date.strftime('%b')} {p.booking_date.day}"
-    end = f"{p.booking_end_date.strftime('%b')} {p.booking_end_date.day}"
-    return f"{start} - {end}"
 
 
 def send_password_reset_email(to: str, reset_url: str, settings) -> None:
@@ -93,63 +87,11 @@ def notify_scan_stopped(scan, settings) -> None:
             logger.error("Scan-stopped email failed: %s", e)
 
 
-def _digest_subject(payloads: list[NotificationPayload]) -> str:
-    n = len(payloads)
-    facilities = list(dict.fromkeys(p.facility_name for p in payloads))
-    header = _location_label(payloads[0]) if len(facilities) == 1 else f"{len(facilities)} campgrounds"
-    noun = "site" if n == 1 else "sites"
-    subject = f"{n} {noun} available — {header}"
-
-    date_ranges = list(dict.fromkeys((p.booking_date, p.booking_end_date) for p in payloads))
-    if len(date_ranges) == 1:
-        start, end = date_ranges[0]
-        if start.month == end.month:
-            subject += f" [{start.strftime('%b')} {start.day}-{end.day}]"
-        else:
-            subject += f" [{start.strftime('%b')} {start.day}-{end.strftime('%b')} {end.day}]"
-
-    return subject
-
-
-def _digest_body(payloads: list[NotificationPayload]) -> str:
-    n = len(payloads)
-    lines = [f"{n} campsites available\n"]
-
-    by_facility: dict[str, list[NotificationPayload]] = {}
-    for p in payloads:
-        by_facility.setdefault(p.facility_name, []).append(p)
-
-    for facility, group in by_facility.items():
-        lines.append("")
-        lines.append(_location_label(group[0]))
-        for p in group:
-            prefix = "[IN CART - book within 15 min] " if p.cart_added else ""
-            dates = _format_dates(p)
-            lines.append(
-                f"  {prefix}Site {p.site_name} ({p.campsite_type})  {dates}  {p.booking_url}"
-            )
-
-    has_carted = any(p.cart_added for p in payloads)
-    if has_carted:
-        lines.append("\nSites marked [IN CART] are already in your Recreation.gov cart — complete payment within ~15 min.")
-    else:
-        lines.append("\nAuto-cart was not attempted or failed for these sites - book manually.")
-    return "\n".join(lines) + "\n"
-
-
-def send_email_digest(to: str, payloads: list[NotificationPayload], settings) -> None:
+def send_email_digest(to: str, payloads: list[NotificationPayload], settings, scan: AlertScan) -> None:
     if not payloads:
         return
-    body = _digest_body(payloads)
-    msg = MIMEText(body, "plain", "utf-8")
-    msg["From"] = settings.smtp_from
-    msg["To"] = to
-    msg["Subject"] = _digest_subject(payloads)
-
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
-        server.starttls()
-        server.login(settings.smtp_user, settings.smtp_password)
-        server.sendmail(settings.smtp_from, to, msg.as_string())
+    parts = digest_email(payloads, scan, settings.app_base_url)
+    _smtp_send(build_message(parts, settings.smtp_from, to), to, settings)
     logger.info("Digest email sent to %s (%d sites)", mask_email(to), len(payloads))
 
 
@@ -203,21 +145,12 @@ def notify_cart_results(scan, payloads: list[NotificationPayload], settings, sid
     if not payloads:
         return
     if not sidecar_available:
-        # Nothing was carted; reuse the "available" phrasing but flag the outage.
-        if scan.notify_via_email and scan.user.email:
-            try:
-                send_email_available(scan.user.email, payloads, settings, AlertScan.from_scan(scan))
-            except Exception as e:
-                logger.error("Cart-results (unavailable) email failed: %s", e)
-        if scan.notify_via_telegram and scan.user.telegram_chat_id:
-            try:
-                send_telegram_available(scan.user.telegram_chat_id, payloads, settings)
-            except Exception as e:
-                logger.error("Cart-results (unavailable) Telegram failed: %s", e)
+        # notify_available already sent the alert; repeating it would only duplicate it.
+        logger.info("Sidecar down for scan %s; user was already alerted, skipping cart-results notice", scan.id)
         return
     if scan.notify_via_email and scan.user.email:
         try:
-            send_email_digest(scan.user.email, payloads, settings)
+            send_email_digest(scan.user.email, payloads, settings, AlertScan.from_scan(scan))
         except Exception as e:
             logger.error("Cart-results email failed: %s", e)
     if scan.notify_via_telegram and scan.user.telegram_chat_id:
@@ -225,5 +158,3 @@ def notify_cart_results(scan, payloads: list[NotificationPayload], settings, sid
             send_telegram_digest(scan.user.telegram_chat_id, payloads, settings)
         except Exception as e:
             logger.error("Cart-results Telegram failed: %s", e)
-
-

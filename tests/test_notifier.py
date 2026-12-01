@@ -5,6 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from core.alerts import AlertScan
 from core.notifier import (
     NotificationPayload,
     notify_available,
@@ -20,7 +21,10 @@ from core.notifier import (
 
 
 def _decode_email_body(raw: str) -> str:
-    return message_from_string(raw).get_payload(decode=True).decode("utf-8")
+    msg = message_from_string(raw)
+    if msg.is_multipart():
+        msg = msg.get_payload()[0]  # text/plain comes first
+    return msg.get_payload(decode=True).decode("utf-8")
 
 
 def _decode_subject(raw_msg_string: str) -> str:
@@ -88,6 +92,9 @@ def test_feedback_email_sent_to_correct_recipient_and_subject(mocker):
 # ---------------------------------------------------------------------------
 
 
+DIGEST_SCAN = AlertScan(1, "Alaska trip", [(date(2026, 7, 1), date(2026, 7, 31))], 2)
+
+
 def make_payload_at(
     facility="Chilkoot",
     site="23",
@@ -113,7 +120,7 @@ def test_digest_email_subject_single_facility(mocker):
     mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
     instance = mock_smtp.return_value.__enter__.return_value
     payloads = [make_payload_at(site=str(i)) for i in range(21)]
-    send_email_digest("to@example.com", payloads, make_settings())
+    send_email_digest("to@example.com", payloads, make_settings(), DIGEST_SCAN)
     raw = instance.sendmail.call_args[0][2]
     assert _decode_subject(raw) == "21 sites available — Chilkoot [Jul 16-18]"
 
@@ -122,7 +129,7 @@ def test_digest_email_subject_includes_recreation_area(mocker):
     mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
     instance = mock_smtp.return_value.__enter__.return_value
     payloads = [make_payload_at(recreation_area="Chugach National Forest")]
-    send_email_digest("to@example.com", payloads, make_settings())
+    send_email_digest("to@example.com", payloads, make_settings(), DIGEST_SCAN)
     raw = instance.sendmail.call_args[0][2]
     assert "Chilkoot, Chugach National Forest" in _decode_subject(raw)
 
@@ -134,7 +141,7 @@ def test_digest_email_body_includes_recreation_area_per_group(mocker):
         make_payload_at(facility="Chilkoot", site="10", recreation_area="Chugach National Forest"),
         make_payload_at(facility="Forks", site="99", recreation_area="Olympic National Park"),
     ]
-    send_email_digest("to@example.com", payloads, make_settings())
+    send_email_digest("to@example.com", payloads, make_settings(), DIGEST_SCAN)
     body = _decode_email_body(instance.sendmail.call_args[0][2])
     assert "Chilkoot, Chugach National Forest" in body
     assert "Forks, Olympic National Park" in body
@@ -148,7 +155,7 @@ def test_digest_email_subject_multiple_facilities(mocker):
         make_payload_at(facility="Chilkoot", site="2"),
         make_payload_at(facility="Forks", site="3"),
     ]
-    send_email_digest("to@example.com", payloads, make_settings())
+    send_email_digest("to@example.com", payloads, make_settings(), DIGEST_SCAN)
     raw = instance.sendmail.call_args[0][2]
     assert _decode_subject(raw) == "3 sites available — 2 campgrounds [Jul 16-18]"
 
@@ -160,7 +167,7 @@ def test_digest_email_subject_omits_dates_when_mixed(mocker):
         make_payload_at(site="1", check_in=date(2026, 7, 16), check_out=date(2026, 7, 18)),
         make_payload_at(site="2", check_in=date(2026, 7, 20), check_out=date(2026, 7, 22)),
     ]
-    send_email_digest("to@example.com", payloads, make_settings())
+    send_email_digest("to@example.com", payloads, make_settings(), DIGEST_SCAN)
     raw = instance.sendmail.call_args[0][2]
     subject = _decode_subject(raw)
     assert "[" not in subject
@@ -175,7 +182,7 @@ def test_digest_email_body_groups_by_facility(mocker):
         make_payload_at(facility="Chilkoot", site="11"),
         make_payload_at(facility="Forks", site="99"),
     ]
-    send_email_digest("to@example.com", payloads, make_settings())
+    send_email_digest("to@example.com", payloads, make_settings(), DIGEST_SCAN)
     body = _decode_email_body(instance.sendmail.call_args[0][2])
     assert "Chilkoot" in body
     assert "Forks" in body
@@ -187,25 +194,9 @@ def test_digest_email_body_groups_by_facility(mocker):
     assert "https://www.recreation.gov/camping/campsites/99" in body
 
 
-def test_digest_email_marks_carted_fallback_rows(mocker):
-    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    instance = mock_smtp.return_value.__enter__.return_value
-    payloads = [
-        make_payload_at(site="1", cart_added=True),
-        make_payload_at(site="2", cart_added=False),
-    ]
-    send_email_digest("to@example.com", payloads, make_settings())
-    body = _decode_email_body(instance.sendmail.call_args[0][2])
-    lines = body.splitlines()
-    carted_line = next(l for l in lines if "Site 1" in l)
-    not_carted_line = next(l for l in lines if "Site 2" in l)
-    assert "IN CART" in carted_line
-    assert "IN CART" not in not_carted_line
-
-
 def test_digest_email_noop_when_empty(mocker):
     mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    send_email_digest("to@example.com", [], make_settings())
+    send_email_digest("to@example.com", [], make_settings(), DIGEST_SCAN)
     mock_smtp.assert_not_called()
 
 
@@ -213,7 +204,7 @@ def test_digest_email_one_smtp_send_for_many_sites(mocker):
     mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
     instance = mock_smtp.return_value.__enter__.return_value
     payloads = [make_payload_at(site=str(i)) for i in range(50)]
-    send_email_digest("to@example.com", payloads, make_settings())
+    send_email_digest("to@example.com", payloads, make_settings(), DIGEST_SCAN)
     assert instance.sendmail.call_count == 1
 
 
@@ -221,29 +212,9 @@ def test_digest_email_subject_cross_month_dates(mocker):
     mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
     instance = mock_smtp.return_value.__enter__.return_value
     payloads = [make_payload_at(check_in=date(2026, 7, 30), check_out=date(2026, 8, 1))]
-    send_email_digest("to@example.com", payloads, make_settings())
+    send_email_digest("to@example.com", payloads, make_settings(), DIGEST_SCAN)
     raw = instance.sendmail.call_args[0][2]
     assert _decode_subject(raw) == "1 site available — Chilkoot [Jul 30-Aug 1]"
-
-
-def test_digest_email_footer_when_all_carted_fallback(mocker):
-    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    instance = mock_smtp.return_value.__enter__.return_value
-    payloads = [make_payload_at(cart_added=True), make_payload_at(site="24", cart_added=True)]
-    send_email_digest("to@example.com", payloads, make_settings())
-    body = _decode_email_body(instance.sendmail.call_args[0][2])
-    assert "complete payment within" in body
-    assert "book manually" not in body
-
-
-def test_digest_email_footer_when_no_carted(mocker):
-    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    instance = mock_smtp.return_value.__enter__.return_value
-    payloads = [make_payload_at(cart_added=False)]
-    send_email_digest("to@example.com", payloads, make_settings())
-    body = _decode_email_body(instance.sendmail.call_args[0][2])
-    assert "book manually" in body
-    assert "complete payment within" not in body
 
 
 # ---------------------------------------------------------------------------
@@ -371,15 +342,6 @@ def test_notify_available_swallows_send_error(mocker):
     notify_available(_scan(), [_payload()], MagicMock())
 
 
-def test_notify_cart_results_unavailable_sends_telegram(mocker):
-    mocker.patch("core.notifier.send_email_available")
-    send_tg = mocker.patch("core.notifier.send_telegram_available")
-    notify_cart_results(
-        _scan(email=False, telegram=True), [_payload()], MagicMock(), sidecar_available=False
-    )
-    send_tg.assert_called_once()
-
-
 def test_notify_available_sends_telegram(mocker):
     send_tg = mocker.patch("core.notifier.send_telegram_available")
     notify_available(_scan(telegram=True), [_payload()], MagicMock())
@@ -399,40 +361,10 @@ def test_notify_cart_results_sends_digest_telegram(mocker):
     send_tg.assert_called_once()
 
 
-def test_notify_cart_results_unavailable_sends_email(mocker):
-    send_email = mocker.patch("core.notifier.send_email_available")
-    mocker.patch("core.notifier.send_telegram_available")
-    notify_cart_results(_scan(email=True), [_payload()], MagicMock(), sidecar_available=False)
-    send_email.assert_called_once()
-
-
-def test_notify_cart_results_unavailable_does_not_send_carted_digests(mocker):
-    mock_email_avail = mocker.patch("core.notifier.send_email_available")
-    mock_tg_avail = mocker.patch("core.notifier.send_telegram_available")
-    mock_email_digest = mocker.patch("core.notifier.send_email_digest")
-    mock_tg_digest = mocker.patch("core.notifier.send_telegram_digest")
-    notify_cart_results(
-        _scan(email=True, telegram=True), [_payload()], MagicMock(), sidecar_available=False
-    )
-    mock_email_avail.assert_called_once()
-    mock_tg_avail.assert_called_once()
-    mock_email_digest.assert_not_called()
-    mock_tg_digest.assert_not_called()
-
-
 def test_notify_cart_results_swallows_send_error(mocker):
     mocker.patch("core.notifier.send_email_digest", side_effect=RuntimeError("smtp down"))
     # must not raise
     notify_cart_results(_scan(), [_payload(cart_added=True)], MagicMock())
-
-
-def test_notify_cart_results_unavailable_swallows_send_error(mocker):
-    mocker.patch("core.notifier.send_email_available", side_effect=RuntimeError("smtp down"))
-    mocker.patch("core.notifier.send_telegram_available", side_effect=RuntimeError("tg down"))
-    # must not raise
-    notify_cart_results(
-        _scan(email=True, telegram=True), [_payload()], MagicMock(), sidecar_available=False
-    )
 
 
 def test_notify_available_noop_when_empty(mocker):
@@ -549,3 +481,24 @@ def test_telegram_available_raises_on_api_error(mocker):
     mock_post.return_value.status_code = 403
     with pytest.raises(RuntimeError, match="403"):
         send_telegram_available("123", [_payload()], make_settings())
+
+
+
+def test_notify_cart_results_sidecar_down_sends_nothing(mocker, caplog):
+    caplog.set_level("INFO", logger="core.notifier")
+    sends = [mocker.patch(f"core.notifier.{name}") for name in (
+        "send_email_available", "send_telegram_available", "send_email_digest", "send_telegram_digest")]
+    notify_cart_results(
+        _scan(email=True, telegram=True), [_payload()], MagicMock(), sidecar_available=False
+    )
+    for send in sends:
+        send.assert_not_called()
+    assert "already alerted" in caplog.text
+
+
+def test_digest_email_is_multipart_with_html(mocker):
+    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
+    instance = mock_smtp.return_value.__enter__.return_value
+    notify_cart_results(_scan(), [_payload(cart_added=True)], make_settings())
+    msg = _sent_message(instance)
+    assert [part.get_content_type() for part in msg.get_payload()] == ["text/plain", "text/html"]

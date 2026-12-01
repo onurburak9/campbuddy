@@ -300,3 +300,51 @@ def digest_telegram(payloads: list[NotificationPayload]) -> str:
         if carted else "👉 Open the links and press Add to Cart."
     )
     return _telegram_truncate(header, _telegram_blocks(payloads), footer)
+
+
+CARTED_BADGE = "In your cart — check out within ~15 min"
+NOT_CARTED_BADGE = "Not carted — book it yourself"
+CART_NOTE = ("Sign in on Recreation.gov and open your cart to check out. "
+             "Holds last 15 minutes from when the site was added.")
+
+
+def _digest_subject(payloads: list[NotificationPayload]) -> str:
+    groups = group_by_facility(payloads)
+    where = location_label(payloads[0]) if len(groups) == 1 else _where(groups)
+    return f"{_sites(len(payloads))} available — {where}{date_suffix(payloads)}"
+
+
+def _badge(p: NotificationPayload) -> str:
+    text = CARTED_BADGE if p.cart_added else NOT_CARTED_BADGE
+    return para(esc(text), size=13, weight=700, margin="0 0 8px", accent=True)
+
+
+def digest_email(payloads: list[NotificationPayload], scan: AlertScan, base_url: str) -> EmailParts:
+    groups = group_by_facility(payloads)
+    title = cart_count_label(payloads)
+    preheader = _preheader(payloads, "Sign in on Recreation.gov and open your cart to check out.")
+    view_url = scan_url(base_url, scan.id)
+
+    content = heading(esc(title)) + para(
+        f"{_found_by_html(scan)} · {link(view_url, 'View scan')}", muted=True, margin="8px 0 0",
+    ) + para(esc(CART_NOTE), margin="12px 0 0")
+    for facility, group in groups:
+        content += section_title(_eyebrow(group[0]), facility)
+        content += "".join(
+            _site_card(p, _badge(p), "Open on Recreation.gov →" if p.cart_added else BOOK_BUTTON)
+            for p in group
+        )
+    html_body = page(preheader, content, footer_html(scan, base_url))
+
+    text = [title, _found_by_text(scan), "View scan:", view_url, "", CART_NOTE, ""]
+    for _, group in groups:
+        text += _group_text_header(group[0])
+        for p in group:
+            if p.cart_added:
+                text += _site_text(p, f"[{CARTED_BADGE}]", "Open on Recreation.gov:")
+            else:
+                text += _site_text(p, f"[{NOT_CARTED_BADGE}]")
+    text += footer_text(scan, base_url)
+
+    return EmailParts(subject=_digest_subject(payloads), preheader=preheader,
+                      text="\n".join(text) + "\n", html=html_body)

@@ -6,6 +6,7 @@ from core.alerts import (
     NotificationPayload,
     availability_email,
     availability_telegram,
+    digest_email,
     digest_telegram,
     format_stay,
 )
@@ -240,3 +241,54 @@ def test_digest_telegram_marks_carted():
 def test_digest_telegram_footer_when_nothing_carted():
     text = digest_telegram([_p()])
     assert text.splitlines()[-1] == "👉 Open the links and press Add to Cart."
+
+
+# ---------------------------------------------------------------------------
+# Cart-results digest (admin-only auto-book)
+# ---------------------------------------------------------------------------
+
+
+def test_digest_email_badges():
+    parts = digest_email([_p(site="088", url_id=1, cart_added=True), _p(site="104", url_id=2)], SCAN, BASE)
+    h = parts.html
+    carted, uncarted = h.index("Site 088"), h.index("Site 104")
+    assert h.index("In your cart — check out within ~15 min") < carted
+    assert carted < h.index("Open on Recreation.gov →") < uncarted
+    assert carted < h.index("Not carted — book it yourself") < uncarted
+    assert h.index("Book this site now →") > uncarted
+    assert "In your cart — check out within ~15 min" in parts.text
+    assert "Not carted — book it yourself" in parts.text
+
+
+def test_digest_email_heading_counts():
+    payloads = [_p(url_id=1, cart_added=True), _p(site="104", url_id=2, cart_added=True), _p(site="7", url_id=3)]
+    parts = digest_email(payloads, SCAN, BASE)
+    assert "2 of 3 sites are in your Recreation.gov cart" in parts.html
+    assert "2 of 3 sites are in your Recreation.gov cart" in parts.text
+
+
+def test_digest_email_note():
+    note = ("Sign in on Recreation.gov and open your cart to check out. "
+            "Holds last 15 minutes from when the site was added.")
+    parts = digest_email([_p(cart_added=True)], SCAN, BASE)
+    assert note in _plain(parts.html)
+    assert note in parts.text
+
+
+def test_digest_email_escapes_ridb_strings():
+    parts = digest_email([_p(facility="Acorn <script>x</script>")], SCAN, BASE)
+    assert "Acorn &lt;script&gt;x&lt;/script&gt;" in parts.html
+    assert "<script>x" not in parts.html
+
+
+def test_digest_email_no_old_wording():
+    parts = digest_email([_p(), _p(site="2", url_id=2, cart_added=True)], SCAN, BASE)
+    for body in (parts.html, parts.text):
+        assert "Auto-cart was not attempted" not in body
+        assert "[IN CART" not in body
+        assert "book manually" not in body
+
+
+def test_digest_email_subject_keeps_current_format():
+    parts = digest_email([_p()], SCAN, BASE)
+    assert parts.subject == "1 site available — Acorn Campground, New Hogan Lake [Jan 13-16]"
