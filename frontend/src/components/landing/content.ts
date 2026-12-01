@@ -44,7 +44,7 @@ export const HOW_WE_CAMP = {
 };
 
 /** The orange button's label for a visitor who is already signed in. */
-export const SIGNED_IN_CTA = "Open your dashboard";
+export const SIGNED_IN_CTA = "Dashboard";
 
 export const CLOSING = {
   line: "Your next trip is someone else's cancellation.",

@@ -38,7 +38,7 @@ test("signed in, the landing page's orange button opens the dashboard", async ({
   await mockApi(page);
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Start watching, free" })).toHaveCount(0);
-  await page.locator("#top").getByRole("link", { name: "Open your dashboard" }).click();
+  await page.locator("#top").getByRole("link", { name: "Dashboard", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.locator('[data-tour="new-scan-button"]')).toBeVisible();
 });
