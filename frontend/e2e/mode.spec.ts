@@ -40,6 +40,8 @@ test("a toggle on the landing page carries into the dashboard", async ({ page })
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Log in" }).click();
   await expect(html(page)).toHaveAttribute("data-mode", "night");
+  const authToggle = page.getByRole("group", { name: "Day or night" });
+  await expect(authToggle.getByRole("button", { name: "Night" })).toHaveAttribute("aria-pressed", "true");
   await logIn(page);
 
   // The dashboard is night too, down to the old dark: classes.
