@@ -311,3 +311,15 @@ def test_promote_admin_revoke_flag_revokes_admin(runner, factory):
 def test_promote_admin_unknown_email_exits_nonzero(runner, factory):
     result = runner.invoke(cli, ["promote-admin", "ghost@e.com"])
     assert result.exit_code == 1
+
+
+def test_test_notify_uses_future_dates(runner, factory, mocker):
+    # A fixed date rots into the past and would make the alert's dated link useless.
+    from datetime import date, timedelta
+    notify = mocker.patch("core.notifier.notify_available")
+    scan_id = _seed_scan(factory, _seed_user(factory))
+    result = runner.invoke(cli, ["test-notify", str(scan_id)])
+    assert result.exit_code == 0, result.output
+    payload = notify.call_args[0][1][0]
+    assert payload.booking_date == date.today() + timedelta(days=30)
+    assert payload.booking_end_date == date.today() + timedelta(days=33)

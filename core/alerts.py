@@ -1,0 +1,245 @@
+"""What CampBuddy's alerts say: the email parts and Telegram text for each alert.
+
+Sending lives in core.notifier; this module only composes content.
+"""
+
+from dataclasses import dataclass
+from datetime import date
+from typing import Optional
+
+from core.booking_links import dated_booking_url
+from core.email_layout import (
+    EmailParts, bullets, button, card, chip, esc, heading, link, page, panel, para, section_title,
+)
+
+
+@dataclass
+class NotificationPayload:
+    facility_name: str
+    site_name: str
+    campsite_type: str
+    booking_date: date
+    booking_end_date: date
+    booking_url: str
+    cart_added: bool
+    nights: int
+    recreation_area: Optional[str] = None
+
+
+@dataclass
+class AlertScan:
+    id: int
+    name: Optional[str]
+    windows: list[tuple[date, date]]
+    nights: int
+
+    @classmethod
+    def from_scan(cls, scan) -> "AlertScan":
+        windows = [
+            (date.fromisoformat(str(w["start_date"])), date.fromisoformat(str(w["end_date"])))
+            for w in (scan.search_windows or [])
+        ]
+        return cls(id=scan.id, name=scan.name, windows=windows, nights=scan.nights)
+
+
+HOW_THIS_WORKS_TITLE = "How this works"
+_HOW_THIS_WORKS = [
+    ("Cancelled sites go fast.", " Open the link as soon as you can."),
+    ("", "On Recreation.gov, press Add to Cart and sign in if asked. Your dates are already filled in. "
+         "The cart holds the site for 15 minutes while you check out."),
+    ("", "CampBuddy only spots openings. It never books, holds or charges anything; "
+         "you finish the reservation on Recreation.gov."),
+    ("", "Site gone when you get there? Someone else got it first. "
+         "CampBuddy keeps watching and will alert you if another opens."),
+]
+NOT_AFFILIATED = "CampBuddy is not affiliated with Recreation.gov."
+BOOK_BUTTON = "Book this site now →"
+
+
+def location_label(p: NotificationPayload) -> str:
+    if p.recreation_area and p.recreation_area != p.facility_name:
+        return f"{p.facility_name}, {p.recreation_area}"
+    return p.facility_name
+
+
+def _eyebrow(p: NotificationPayload) -> Optional[str]:
+    if p.recreation_area and p.recreation_area != p.facility_name:
+        return p.recreation_area
+    return None
+
+
+def short_range(start: date, end: date) -> str:
+    if start.month == end.month:
+        return f"{start.strftime('%b')} {start.day}-{end.day}"
+    return f"{start.strftime('%b')} {start.day}-{end.strftime('%b')} {end.day}"
+
+
+def single_range(payloads: list[NotificationPayload]) -> Optional[tuple[date, date]]:
+    ranges = list(dict.fromkeys((p.booking_date, p.booking_end_date) for p in payloads))
+    return ranges[0] if len(ranges) == 1 else None
+
+
+def date_suffix(payloads: list[NotificationPayload]) -> str:
+    r = single_range(payloads)
+    return f" [{short_range(*r)}]" if r else ""
+
+
+def _day(d: date) -> str:
+    return f"{d.strftime('%a, %b')} {d.day}"
+
+
+def format_stay(start: date, end: date) -> str:
+    if start.year == end.year:
+        return f"{_day(start)} → {_day(end)}, {end.year}"
+    return f"{_day(start)}, {start.year} → {_day(end)}, {end.year}"
+
+
+def nights_label(n: int) -> str:
+    return f"{n} night" if n == 1 else f"{n} nights"
+
+
+def _sites(n: int) -> str:
+    return f"{n} site" if n == 1 else f"{n} sites"
+
+
+def group_by_facility(payloads: list[NotificationPayload]) -> list[tuple[str, list[NotificationPayload]]]:
+    groups: dict[str, list[NotificationPayload]] = {}
+    for p in payloads:
+        groups.setdefault(p.facility_name, []).append(p)
+    return list(groups.items())
+
+
+def _where(groups) -> str:
+    return groups[0][0] if len(groups) == 1 else f"{len(groups)} campgrounds"
+
+
+def _mdy(d: date) -> str:
+    return d.strftime("%m/%d/%Y")
+
+
+def _type_label(p: NotificationPayload) -> str:
+    return p.campsite_type.capitalize() if p.campsite_type else ""
+
+
+def _window(start: date, end: date) -> str:
+    s = f"{start.strftime('%b')} {start.day}"
+    e = f"{end.strftime('%b')} {end.day}, {end.year}"
+    return f"{s} – {e}" if start.year == end.year else f"{s}, {start.year} – {e}"
+
+
+def _windows_label(scan: AlertScan) -> str:
+    windows = "; ".join(_window(s, e) for s, e in scan.windows)
+    nights = nights_label(scan.nights)
+    return f"{windows} · {nights}" if windows else nights
+
+
+def scan_url(base_url: str, scan_id: int, tab: Optional[str] = None) -> str:
+    url = f"{base_url.rstrip('/')}/scans/{scan_id}"
+    return f"{url}/{tab}" if tab else url
+
+
+def site_link(p: NotificationPayload) -> str:
+    return dated_booking_url(p.booking_url, p.booking_date, p.booking_end_date)
+
+
+def _found_by_html(scan: AlertScan) -> str:
+    return f"Found by your scan <b>{esc(scan.name)}</b>" if scan.name else "Found by your CampBuddy scan"
+
+
+def _found_by_text(scan: AlertScan) -> str:
+    return f'Found by your scan "{scan.name}"' if scan.name else "Found by your CampBuddy scan"
+
+
+def footer_html(scan: AlertScan, base_url: str) -> str:
+    who = f"your scan <b>{esc(scan.name)}</b>" if scan.name else "your CampBuddy scan"
+    edit = link(scan_url(base_url, scan.id, "settings"), "Pause or edit this scan")
+    return para(
+        f"You're getting this because {who} ({esc(_windows_label(scan))}) is watching these campgrounds. "
+        f"{edit}.<br>{esc(NOT_AFFILIATED)}",
+        size=13, muted=True,
+    )
+
+
+def footer_text(scan: AlertScan, base_url: str) -> list[str]:
+    who = f'your scan "{scan.name}"' if scan.name else "your CampBuddy scan"
+    return [
+        "--",
+        f"You're getting this because {who} ({_windows_label(scan)}) is watching these campgrounds.",
+        "Pause or edit this scan:",
+        scan_url(base_url, scan.id, "settings"),
+        NOT_AFFILIATED,
+    ]
+
+
+def _site_card(p: NotificationPayload, badge_html: str = "", button_label: str = BOOK_BUTTON) -> str:
+    type_html = para(esc(_type_label(p)), muted=True, margin="2px 0 0") if p.campsite_type else ""
+    return card(
+        badge_html
+        + para(f"Site {esc(p.site_name)}", size=18, weight=600)
+        + type_html
+        + chip(esc(format_stay(p.booking_date, p.booking_end_date)), esc(nights_label(p.nights)))
+        + button(site_link(p), button_label)
+        + para(
+            f"Dates are filled in for you: <b>{_mdy(p.booking_date)} – {_mdy(p.booking_end_date)}</b>",
+            size=13, muted=True, margin="8px 0 0", align="center",
+        )
+    )
+
+
+def _site_text(p: NotificationPayload, status: str = "", button_label: str = "Book this site now:") -> list[str]:
+    head = f"Site {p.site_name}" + (f" ({_type_label(p)})" if p.campsite_type else "")
+    lines = [status] if status else []
+    return lines + [
+        head,
+        f"{format_stay(p.booking_date, p.booking_end_date)} · {nights_label(p.nights)}",
+        f"Dates: {_mdy(p.booking_date)} – {_mdy(p.booking_end_date)}",
+        button_label,
+        site_link(p),
+        "",
+    ]
+
+
+def _group_text_header(p: NotificationPayload) -> list[str]:
+    label = location_label(p)
+    return [label, "-" * len(label)]
+
+
+def _preheader(payloads: list[NotificationPayload], tail: str) -> str:
+    who = f"Site {payloads[0].site_name}" if len(payloads) == 1 else _sites(len(payloads))
+    r = single_range(payloads)
+    when = f" · {short_range(*r)}" if r else ""
+    return f"{who}{when}. {tail}"
+
+
+def availability_email(payloads: list[NotificationPayload], scan: AlertScan, base_url: str) -> EmailParts:
+    groups = group_by_facility(payloads)
+    n = len(payloads)
+    title = f"{_sites(n)} just opened at {_where(groups)}"
+    subject_where = location_label(payloads[0]) if len(groups) == 1 else _where(groups)
+    subject = f"{_sites(n)} just opened — {subject_where}{date_suffix(payloads)}"
+    preheader = _preheader(payloads, "Open the link and press Add to Cart. Cancelled sites go fast.")
+    view_url = scan_url(base_url, scan.id)
+
+    content = heading(esc(title)) + para(
+        f"{_found_by_html(scan)} · {link(view_url, 'View scan')}", muted=True, margin="8px 0 0",
+    )
+    for facility, group in groups:
+        content += section_title(_eyebrow(group[0]), facility)
+        content += "".join(_site_card(p) for p in group)
+    how_items = [
+        (f"<b>{esc(lead)}</b>{esc(rest)}" if lead else esc(rest)).replace("Add to Cart", "<b>Add to Cart</b>")
+        for lead, rest in _HOW_THIS_WORKS
+    ]
+    content += panel(HOW_THIS_WORKS_TITLE, bullets(how_items))
+    html_body = page(preheader, content, footer_html(scan, base_url))
+
+    text = [title, _found_by_text(scan), "View scan:", view_url, ""]
+    for _, group in groups:
+        text += _group_text_header(group[0])
+        for p in group:
+            text += _site_text(p)
+    text += [HOW_THIS_WORKS_TITLE, "-" * len(HOW_THIS_WORKS_TITLE)]
+    text += [f"- {lead}{rest}" for lead, rest in _HOW_THIS_WORKS]
+    text += [""] + footer_text(scan, base_url)
+
+    return EmailParts(subject=subject, preheader=preheader, text="\n".join(text) + "\n", html=html_body)

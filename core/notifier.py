@@ -1,65 +1,30 @@
 import logging
 import smtplib
-from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import datetime, timezone
 from email.mime.text import MIMEText
 from typing import Optional
 
 import requests
 
+# NotificationPayload is re-exported: runner and cli import it from here.
+from core.alerts import AlertScan, NotificationPayload, availability_email
+from core.alerts import location_label as _location_label
+from core.email_layout import build_message
 from core.pii import mask_email
 
 logger = logging.getLogger(__name__)
 
-
-@dataclass
-class NotificationPayload:
-    facility_name: str
-    site_name: str
-    campsite_type: str
-    booking_date: date
-    booking_end_date: date
-    booking_url: str
-    cart_added: bool
-    nights: int
-    recreation_area: Optional[str] = None
+def _smtp_send(msg, to: str, settings) -> None:
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
+        server.starttls()
+        server.login(settings.smtp_user, settings.smtp_password)
+        server.sendmail(settings.smtp_from, to, msg.as_string())
 
 
 def _format_dates(p: NotificationPayload) -> str:
     start = f"{p.booking_date.strftime('%b')} {p.booking_date.day}"
     end = f"{p.booking_end_date.strftime('%b')} {p.booking_end_date.day}"
     return f"{start} - {end}"
-
-
-def _location_label(p: NotificationPayload) -> str:
-    if p.recreation_area and p.recreation_area != p.facility_name:
-        return f"{p.facility_name}, {p.recreation_area}"
-    return p.facility_name
-
-
-def send_email(to: str, payload: NotificationPayload, settings) -> None:
-    dates = _format_dates(payload)
-    cart_line = (
-        "Added to cart - complete payment within ~15 min"
-        if payload.cart_added
-        else "Could not add to cart automatically - book manually now"
-    )
-    body = (
-        f"Site:   {_location_label(payload)} - Site {payload.site_name} ({payload.campsite_type})\n"
-        f"Dates:  {dates} ({payload.nights} nights)\n"
-        f"Status: {cart_line}\n\n"
-        f"Book here: {payload.booking_url}\n"
-    )
-    msg = MIMEText(body, "plain", "utf-8")
-    msg["From"] = settings.smtp_from
-    msg["To"] = to
-    msg["Subject"] = f"Campsite available - {_location_label(payload)} [{dates}]"
-
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
-        server.starttls()
-        server.login(settings.smtp_user, settings.smtp_password)
-        server.sendmail(settings.smtp_from, to, msg.as_string())
-    logger.info("Email sent to %s", mask_email(to))
 
 
 def send_password_reset_email(to: str, reset_url: str, settings) -> None:
@@ -124,29 +89,6 @@ def notify_scan_stopped(scan, settings) -> None:
             send_scan_stopped_email(scan.user.email, scan.name, settings)
         except Exception as e:
             logger.error("Scan-stopped email failed: %s", e)
-
-
-def send_telegram(chat_id: str, payload: NotificationPayload, settings) -> None:
-    if not settings.telegram_bot_token:
-        logger.warning("Telegram token not set, skipping")
-        return
-    dates = _format_dates(payload)
-    cart_line = (
-        "✅ Added to cart — complete payment within ~15 min"
-        if payload.cart_added
-        else "⚠️ Could not add to cart automatically — book manually now"
-    )
-    text = (
-        f"🏕 Campsite available!\n"
-        f"{_location_label(payload)} — Site {payload.site_name}\n"
-        f"{dates} ({payload.nights} nights) · {payload.campsite_type}\n\n"
-        f"{cart_line}\n"
-        f"🔗 {payload.booking_url}"
-    )
-    url = f"https://api.telegram.org/bot{settings.telegram_bot_token}/sendMessage"
-    resp = requests.post(url, json={"chat_id": chat_id, "text": text}, timeout=10)
-    if not resp.ok:
-        raise RuntimeError(f"Telegram API returned {resp.status_code}")
 
 
 def _digest_subject(payloads: list[NotificationPayload]) -> str:
@@ -283,41 +225,11 @@ def send_telegram_digest(chat_id: str, payloads: list[NotificationPayload], sett
     logger.info("Digest Telegram sent to %s (%d sites)", chat_id, len(payloads))
 
 
-def _available_subject(payloads: list[NotificationPayload]) -> str:
-    n = len(payloads)
-    noun = "site" if n == 1 else "sites"
-    facilities = list(dict.fromkeys(p.facility_name for p in payloads))
-    header = _location_label(payloads[0]) if len(facilities) == 1 else f"{len(facilities)} campgrounds"
-    return f"{n} {noun} available — {header}"
-
-
-def _available_body(payloads: list[NotificationPayload], auto_book: bool) -> str:
-    n = len(payloads)
-    lines = [f"{n} campsites available — book now\n"]
-    by_facility: dict[str, list[NotificationPayload]] = {}
-    for p in payloads:
-        by_facility.setdefault(p.facility_name, []).append(p)
-    for facility, group in by_facility.items():
-        lines.append("")
-        lines.append(_location_label(group[0]))
-        for p in group:
-            lines.append(f"  Site {p.site_name} ({p.campsite_type})  {_format_dates(p)}  {p.booking_url}")
-    if auto_book:
-        lines.append("\nAuto-booking is in progress — a follow-up email will confirm which sites made it into your cart.")
-    return "\n".join(lines) + "\n"
-
-
-def send_email_available(to: str, payloads: list[NotificationPayload], settings, auto_book: bool) -> None:
+def send_email_available(to: str, payloads: list[NotificationPayload], settings, scan: AlertScan) -> None:
     if not payloads:
         return
-    msg = MIMEText(_available_body(payloads, auto_book), "plain", "utf-8")
-    msg["From"] = settings.smtp_from
-    msg["To"] = to
-    msg["Subject"] = _available_subject(payloads)
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
-        server.starttls()
-        server.login(settings.smtp_user, settings.smtp_password)
-        server.sendmail(settings.smtp_from, to, msg.as_string())
+    parts = availability_email(payloads, scan, settings.app_base_url)
+    _smtp_send(build_message(parts, settings.smtp_from, to), to, settings)
     logger.info("Available email sent to %s (%d sites)", mask_email(to), len(payloads))
 
 
@@ -342,7 +254,7 @@ def notify_available(scan, payloads: list[NotificationPayload], settings) -> Non
         return
     if scan.notify_via_email and scan.user.email:
         try:
-            send_email_available(scan.user.email, payloads, settings, scan.auto_book)
+            send_email_available(scan.user.email, payloads, settings, AlertScan.from_scan(scan))
         except Exception as e:
             logger.error("Available email failed: %s", e)
     if scan.notify_via_telegram and scan.user.telegram_chat_id:
@@ -359,7 +271,7 @@ def notify_cart_results(scan, payloads: list[NotificationPayload], settings, sid
         # Nothing was carted; reuse the "available" phrasing but flag the outage.
         if scan.notify_via_email and scan.user.email:
             try:
-                send_email_available(scan.user.email, payloads, settings, auto_book=False)
+                send_email_available(scan.user.email, payloads, settings, AlertScan.from_scan(scan))
             except Exception as e:
                 logger.error("Cart-results (unavailable) email failed: %s", e)
         if scan.notify_via_telegram and scan.user.telegram_chat_id:

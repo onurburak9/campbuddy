@@ -7,17 +7,14 @@ import pytest
 
 from core.notifier import (
     NotificationPayload,
-    _available_body,
-    _available_subject,
     notify_available,
     notify_cart_results,
     notify_scan_stopped,
-    send_email,
     send_email_digest,
     send_feedback_email,
     send_password_reset_email,
     send_scan_stopped_email,
-    send_telegram,
+    send_telegram_available,
     send_telegram_digest,
 )
 
@@ -39,60 +36,10 @@ def make_settings(**overrides):
     s.smtp_password = "pass"
     s.smtp_from = "CampBuddy <from@example.com>"
     s.telegram_bot_token = "bot123:token"
+    s.app_base_url = "https://cb.example.com"
     for k, v in overrides.items():
         setattr(s, k, v)
     return s
-
-
-def make_payload(cart_added=True, recreation_area=None):
-    return NotificationPayload(
-        facility_name="Union West",
-        site_name="1",
-        campsite_type="STANDARD NONELECTRIC",
-        booking_date=date(2026, 7, 3),
-        booking_end_date=date(2026, 7, 6),
-        booking_url="https://www.recreation.gov/camping/campsites/10357088",
-        cart_added=cart_added,
-        nights=3,
-        recreation_area=recreation_area,
-    )
-
-
-def test_email_contains_booking_url_and_cart_status(mocker):
-    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    instance = mock_smtp.return_value.__enter__.return_value
-    send_email("to@example.com", make_payload(cart_added=True), make_settings())
-    body = _decode_email_body(instance.sendmail.call_args[0][2])
-    assert "https://www.recreation.gov/camping/campsites/10357088" in body
-    assert "Added to cart" in body
-
-
-def test_email_includes_recreation_area_alongside_facility_name(mocker):
-    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    instance = mock_smtp.return_value.__enter__.return_value
-    payload = make_payload(recreation_area="Yosemite National Park")
-    send_email("to@example.com", payload, make_settings())
-    raw = instance.sendmail.call_args[0][2]
-    body = _decode_email_body(raw)
-    assert "Union West, Yosemite National Park" in body
-    assert "Union West, Yosemite National Park" in _decode_subject(raw)
-
-
-def test_email_omits_recreation_area_when_absent(mocker):
-    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    instance = mock_smtp.return_value.__enter__.return_value
-    send_email("to@example.com", make_payload(recreation_area=None), make_settings())
-    body = _decode_email_body(instance.sendmail.call_args[0][2])
-    assert "Union West" in body
-    assert "," not in body.splitlines()[0]
-
-
-def test_email_omits_recreation_area_when_same_as_facility_name(mocker):
-    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    instance = mock_smtp.return_value.__enter__.return_value
-    send_email("to@example.com", make_payload(recreation_area="Union West"), make_settings())
-    body = _decode_email_body(instance.sendmail.call_args[0][2])
-    assert "Union West, Union West" not in body
 
 
 def test_password_reset_email_contains_reset_url(mocker):
@@ -116,15 +63,6 @@ def test_password_reset_email_sent_to_correct_recipient(mocker):
     assert to_addr == "to@example.com"
 
 
-def test_email_fallback_message_when_cart_failed(mocker):
-    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
-    instance = mock_smtp.return_value.__enter__.return_value
-    send_email("to@example.com", make_payload(cart_added=False), make_settings())
-    body = _decode_email_body(instance.sendmail.call_args[0][2])
-    assert "book manually" in body.lower()
-    assert "https://www.recreation.gov/camping/campsites/10357088" in body
-
-
 def test_feedback_email_contains_page_and_message(mocker):
     mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
     instance = mock_smtp.return_value.__enter__.return_value
@@ -143,38 +81,6 @@ def test_feedback_email_sent_to_correct_recipient_and_subject(mocker):
     assert from_addr == "CampBuddy <from@example.com>"
     assert to_addr == "owner@example.com"
     assert "alice@example.com" in _decode_subject(raw)
-
-
-def test_telegram_contains_booking_url(mocker):
-    mock_post = mocker.patch("core.notifier.requests.post")
-    mock_post.return_value.ok = True
-    send_telegram("123456", make_payload(), make_settings())
-    text = mock_post.call_args[1]["json"]["text"]
-    assert "https://www.recreation.gov/camping/campsites/10357088" in text
-    assert "Union West" in text
-
-
-def test_telegram_includes_recreation_area(mocker):
-    mock_post = mocker.patch("core.notifier.requests.post")
-    mock_post.return_value.ok = True
-    payload = make_payload(recreation_area="Yosemite National Park")
-    send_telegram("123456", payload, make_settings())
-    text = mock_post.call_args[1]["json"]["text"]
-    assert "Union West, Yosemite National Park" in text
-
-
-def test_telegram_skips_when_no_token(mocker):
-    mock_post = mocker.patch("core.notifier.requests.post")
-    send_telegram("123456", make_payload(), make_settings(telegram_bot_token=""))
-    mock_post.assert_not_called()
-
-
-def test_telegram_raises_on_api_error(mocker):
-    mock_post = mocker.patch("core.notifier.requests.post")
-    mock_post.return_value.ok = False
-    mock_post.return_value.status_code = 403
-    with pytest.raises(RuntimeError, match="403"):
-        send_telegram("123456", make_payload(), make_settings())
 
 
 # ---------------------------------------------------------------------------
@@ -426,6 +332,10 @@ def _payload(cart_added=False):
 
 def _scan(auto_book=False, email=True, telegram=False):
     s = MagicMock()
+    s.id = 7
+    s.name = "Big Meadow weekend"
+    s.nights = 2
+    s.search_windows = [{"start_date": "2026-07-10", "end_date": "2026-07-20"}]
     s.auto_book = auto_book
     s.notify_via_email = email
     s.notify_via_telegram = telegram
@@ -522,38 +432,6 @@ def test_notify_cart_results_unavailable_swallows_send_error(mocker):
     )
 
 
-def test_available_subject_includes_recreation_area():
-    payload = NotificationPayload(
-        facility_name="Big Meadow", site_name="07", campsite_type="STANDARD",
-        booking_date=date(2026, 7, 11), booking_end_date=date(2026, 7, 13),
-        booking_url="https://rec.gov/1", cart_added=False, nights=2,
-        recreation_area="Shenandoah National Park",
-    )
-    subject = _available_subject([payload])
-    assert "Big Meadow, Shenandoah National Park" in subject
-
-
-def test_available_body_includes_recreation_area_per_group():
-    payload = NotificationPayload(
-        facility_name="Big Meadow", site_name="07", campsite_type="STANDARD",
-        booking_date=date(2026, 7, 11), booking_end_date=date(2026, 7, 13),
-        booking_url="https://rec.gov/1", cart_added=False, nights=2,
-        recreation_area="Shenandoah National Park",
-    )
-    body = _available_body([payload], auto_book=False)
-    assert "Big Meadow, Shenandoah National Park" in body
-
-
-def test_available_body_contains_auto_book_followup_line():
-    body = _available_body([_payload()], auto_book=True)
-    assert "Auto-booking is in progress" in body
-
-
-def test_available_body_omits_auto_book_followup_line_when_false():
-    body = _available_body([_payload()], auto_book=False)
-    assert "Auto-booking is in progress" not in body
-
-
 def test_notify_available_noop_when_empty(mocker):
     mock_email = mocker.patch("core.notifier.send_email_available")
     mock_tg = mocker.patch("core.notifier.send_telegram_available")
@@ -624,3 +502,47 @@ def test_sent_email_logs_mask_the_recipient(mocker, caplog):
     send_password_reset_email("camper@example.com", "https://x/reset?token=t", make_settings())
     assert "camper@example.com" not in caplog.text
     assert "c***@example.com" in caplog.text
+
+
+# ---------------------------------------------------------------------------
+# Availability email / Telegram transport
+# ---------------------------------------------------------------------------
+
+
+def _sent_message(instance):
+    return message_from_string(instance.sendmail.call_args[0][2])
+
+
+def test_available_email_is_multipart_with_html(mocker):
+    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
+    instance = mock_smtp.return_value.__enter__.return_value
+    notify_available(_scan(), [_payload()], make_settings())
+    msg = _sent_message(instance)
+    assert msg.is_multipart()
+    types = [part.get_content_type() for part in msg.get_payload()]
+    assert types == ["text/plain", "text/html"]
+    html = msg.get_payload()[1].get_payload(decode=True).decode("utf-8")
+    assert "Book this site now" in html
+    assert "https://cb.example.com/scans/7" in html
+
+
+def test_available_email_logs_mask_the_recipient(mocker, caplog):
+    mocker.patch("core.notifier.smtplib.SMTP")
+    caplog.set_level("INFO", logger="core.notifier")
+    notify_available(_scan(), [_payload()], make_settings())
+    assert "u@e.com" not in caplog.text
+    assert "u***@e.com" in caplog.text
+
+
+def test_telegram_available_skips_when_no_token(mocker):
+    mock_post = mocker.patch("core.notifier.requests.post")
+    send_telegram_available("123", [_payload()], make_settings(telegram_bot_token=""), False)
+    mock_post.assert_not_called()
+
+
+def test_telegram_available_raises_on_api_error(mocker):
+    mock_post = mocker.patch("core.notifier.requests.post")
+    mock_post.return_value.ok = False
+    mock_post.return_value.status_code = 403
+    with pytest.raises(RuntimeError, match="403"):
+        send_telegram_available("123", [_payload()], make_settings(), False)
