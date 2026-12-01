@@ -10,14 +10,8 @@ import { useUpdateScan } from "../../hooks/useScans";
 import { useAuth } from "../../contexts/AuthContext";
 import { describeSearch } from "../../lib/describeSearch";
 import { EQUIPMENT_TYPE_LABELS } from "../../lib/equipmentTypes";
-import { formatInterval } from "../../lib/format";
+import { formatInterval, maskEmail } from "../../lib/format";
 import type { Scan, ScanUpdatePayload } from "../../types";
-
-/** "o***@gmail.com": enough to recognise your address without showing it. */
-export function maskEmail(email: string): string {
-  const [name, domain] = email.split("@");
-  return domain ? `${name.charAt(0)}***@${domain}` : email;
-}
 
 function Panel({ children }: { children: ReactNode }) {
   return <section className="rounded-[18px] border border-line bg-surface px-[22px] py-5">{children}</section>;

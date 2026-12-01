@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { relativeTime, dateRange, duration, dateTime, relativeFuture, formatSeconds } from "./format";
-import { formatInterval } from "./format";
+import { formatInterval, maskEmail } from "./format";
 
 describe("format", () => {
   beforeEach(() => vi.useFakeTimers().setSystemTime(new Date("2026-06-24T12:00:00Z")));
@@ -45,5 +45,14 @@ describe("formatInterval", () => {
     expect(formatInterval(300)).toBe("5 min");
     expect(formatInterval(3600)).toBe("1 hour");
     expect(formatInterval(7200)).toBe("2 hours");
+  });
+});
+
+describe("maskEmail", () => {
+  it("keeps the first letter and the domain", () => {
+    expect(maskEmail("onur@gmail.com")).toBe("o***@gmail.com");
+  });
+  it("leaves something that isn't an address alone", () => {
+    expect(maskEmail("not-an-email")).toBe("not-an-email");
   });
 });

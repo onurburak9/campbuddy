@@ -29,8 +29,11 @@ describe("AdminScansTab", () => {
   it("renders a row per scan with owner and status", async () => {
     server.use(http.get("/api/v1/admin/scans", () => HttpResponse.json([SCAN])));
     renderTab();
-    expect(await screen.findByText("user@e.com")).toBeInTheDocument();
+    // The owner's address is masked, as everywhere in admin.
+    expect(await screen.findByText("u***@e.com")).toBeInTheDocument();
+    expect(screen.queryByText("user@e.com")).not.toBeInTheDocument();
     expect(screen.getByText("Yosemite")).toBeInTheDocument();
+    expect(screen.getByText("Watching")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
   });
 

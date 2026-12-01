@@ -1,20 +1,39 @@
-import { useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useProfile, useUpdateProfile } from "../../hooks/useProfile";
 import { Input } from "../ui/Input";
 import { Button } from "../ui/Button";
+import { Badge } from "../ui/Badge";
 import { Toggle } from "../ui/Toggle";
 import { Spinner } from "../ui/Spinner";
 import type { Profile, ProfileUpdatePayload } from "../../types";
 
-export function ProfileForm() {
+const PANEL = "rounded-[18px] border border-line bg-surface px-[22px] py-5";
+const PANEL_TITLE = "text-[17px] font-bold text-ink";
+
+/**
+ * Account settings: Alerts, then `between` (the Look panel, which saves on its
+ * own and shows even while the profile loads), then the Recreation.gov login
+ * and the one Save button.
+ */
+export function ProfileForm({ isAdmin = false, between }: {
+  /** Admins see the Recreation.gov login fields; everyone else just the explanation. */
+  isAdmin?: boolean;
+  between?: ReactNode;
+}) {
   const { data: profile, isLoading } = useProfile();
   if (isLoading || !profile)
-    return <div className="flex justify-center py-8"><Spinner /></div>;
-  return <ProfileFields profile={profile} />;
+    return (
+      <div className="space-y-3">
+        <div className="flex justify-center py-8"><Spinner /></div>
+        {between}
+      </div>
+    );
+  return <ProfileFields profile={profile} isAdmin={isAdmin} between={between} />;
 }
 
-function ProfileFields({ profile }: { profile: Profile }) {
+function ProfileFields({ profile, isAdmin, between }: { profile: Profile; isAdmin: boolean; between?: ReactNode }) {
   const update = useUpdateProfile();
+  const telegramHelpId = useId();
   const [email, setEmail] = useState(profile.email);
   const [telegram, setTelegram] = useState(profile.telegram_chat_id ?? "");
   const [recEmail, setRecEmail] = useState(profile.recreationgov_email ?? "");
@@ -39,22 +58,56 @@ function ProfileFields({ profile }: { profile: Profile }) {
   }
 
   return (
-    <div className="w-full max-w-md space-y-4">
-      <h1 className="text-2xl font-bold text-stone-900 dark:text-[#EEE]">Settings</h1>
-      <Input label="Email address" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-      <Input label="Telegram Chat ID" value={telegram} onChange={(e) => setTelegram(e.target.value)} />
-      <Input label="Recreation.gov email" type="email" value={recEmail}
-        onChange={(e) => setRecEmail(e.target.value)} />
-      <Input label="Recreation.gov password" type={showPassword ? "text" : "password"}
-        value={recPassword} onChange={(e) => setRecPassword(e.target.value)}
-        placeholder="Leave blank to keep current" />
-      <Toggle label="Show password" checked={showPassword} onChange={setShowPassword} />
-      <div className="flex items-center gap-3">
+    <div className="space-y-3">
+      <section className={PANEL}>
+        <h2 className={PANEL_TITLE}>Alerts</h2>
+        <div className="mt-3.5 space-y-3.5">
+          <Input label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <div>
+            <Input
+              label="Telegram chat ID"
+              inputMode="numeric"
+              placeholder="e.g. 123456789"
+              className="font-code"
+              aria-describedby={telegramHelpId}
+              value={telegram}
+              onChange={(e) => setTelegram(e.target.value)}
+            />
+            <p id={telegramHelpId} className="mt-1.5 text-[12.5px] leading-snug text-soft">
+              Message @userinfobot on Telegram and paste the number it sends you.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {between}
+
+      <section className={PANEL}>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 className={PANEL_TITLE}>Recreation.gov login</h2>
+          <Badge tone="muted">Admins only</Badge>
+        </div>
+        <p className="mt-1.5 text-[12.5px] leading-snug text-soft">
+          Only used for auto-hold, which is limited to admins today. You don't need it to get alerts.
+        </p>
+        {isAdmin && (
+          <div className="mt-3.5 space-y-3.5">
+            <Input label="Recreation.gov email" type="email" autoComplete="off" value={recEmail}
+              onChange={(e) => setRecEmail(e.target.value)} />
+            <Input label="Recreation.gov password" type={showPassword ? "text" : "password"} autoComplete="new-password"
+              value={recPassword} onChange={(e) => setRecPassword(e.target.value)}
+              placeholder="Leave blank to keep current" />
+            <Toggle label="Show password" checked={showPassword} onChange={setShowPassword} />
+          </div>
+        )}
+      </section>
+
+      <div className="flex items-center gap-3 pt-2">
         <Button onClick={onSave} disabled={update.isPending}>
           {update.isPending ? "Saving…" : "Save"}
         </Button>
-        {saved && <span className="text-sm text-[#22C55E]">Saved</span>}
-        {update.isError && <span className="text-sm text-[#DC2626]">Save failed</span>}
+        {saved && <span className="text-sm text-good">Saved</span>}
+        {update.isError && <span className="text-sm text-warn">Save failed</span>}
       </div>
     </div>
   );

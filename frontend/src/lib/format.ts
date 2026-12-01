@@ -86,3 +86,9 @@ export function openFor(firstSeen: string, lastSeen: string): string {
   if (hours < 48) return `${hours} hr`;
   return `${Math.round(hours / 24)} days`;
 }
+
+/** "o***@gmail.com": enough to recognise an address without showing it. */
+export function maskEmail(email: string): string {
+  const [name, domain] = email.split("@");
+  return domain ? `${name.charAt(0)}***@${domain}` : email;
+}
