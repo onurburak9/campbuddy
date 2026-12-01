@@ -100,16 +100,17 @@ Secrets (**Secrets** tab):
 | `VPS_USER` | SSH user, e.g. `ubuntu` |
 | `VPS_SSH_KEY` | Full contents of `~/.ssh/campbuddy_deploy` (the private key, including the BEGIN/END lines) |
 
-Variable (**Variables** tab — not sensitive, so it lives here):
+Variables (**Variables** tab — not sensitive, so they live here):
 
 | Variable | Value |
 |----------|-------|
 | `VPS_APP_DIR` | Absolute path to the repo checkout on the VPS, e.g. `/home/ubuntu/campbuddy` |
+| `VPS_KNOWN_HOSTS` | The VPS host keys, from `ssh-keyscan <vps-ip>`. Check them against `ssh-keygen -F <vps-ip> -l` on a machine that already trusts the VPS. The deploy uses `StrictHostKeyChecking=yes`, so a changed host key fails the deploy instead of being trusted. |
 
 ### Step 4 — First deploy
 
 Push any commit to `main` (or re-run the latest `CI` run). Watch **Actions → CI**:
-`test` and `migrations` run first, then `build`, then `deploy`. The deploy logs
+`test`, `migrations`, `frontend` and `e2e` run first, then `build`, then `deploy`. The deploy logs
 show the SSH connection, `docker compose pull`, `up -d`, and the health check.
 
 Confirm on the VPS:
@@ -126,13 +127,18 @@ docker compose logs --tail=20 app
 
 On the VPS, the `deploy` job runs:
 
-1. `git pull origin main` — updates the compose file/config (no building).
+1. `git pull --ff-only origin main` — updates the compose file/config (no building).
 2. `export CAMPBUDDY_TAG=<commit-sha>` — pins every service to this build.
 3. `docker compose pull` — fetches the pre-built images from GHCR.
 4. `docker compose up -d` — recreates changed containers; unchanged ones stay up.
 5. **Health check** — fails the job (with recent logs) if any service isn't
    `running`, or if any healthcheck reports `unhealthy`.
 6. `docker image prune -f` — reclaims dangling layers.
+
+The deploy job connects with plain OpenSSH (no third-party SSH action) and sends
+the deploy script over stdin, so the short-lived registry token never appears on
+the VPS command line. `concurrency: deploy-production` makes sure only one deploy
+runs at a time.
 
 Migrations run automatically inside the `app` container's `entrypoint.sh`
 (`alembic upgrade head`) before the scheduler starts — see
@@ -186,11 +192,5 @@ deploy pins to the new SHA.
 
 ## Optional Add-Ons (not currently enabled)
 
-- **Prevent overlapping deploys** — add to `ci.yml`:
-  ```yaml
-  concurrency:
-    group: deploy-${{ github.ref }}
-    cancel-in-progress: false
-  ```
 - **Manual deploy / one-click rollback** — add `workflow_dispatch` with an image
   tag input and point the deploy at it.

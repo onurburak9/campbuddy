@@ -127,65 +127,84 @@ jobs:
     permissions:
       contents: read
       packages: read
+    # Never run two deploys at once; a newer push waits for the current one.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     steps:
-      - name: Deploy to VPS over SSH
-        uses: appleboy/ssh-action@v1.2.0
+      - name: Configure SSH
+        # Plain OpenSSH with a pinned known_hosts (no third-party action holding
+        # the deploy key, and the host key is verified rather than trusted blindly).
         env:
-          GIT_SHA: ${{ github.sha }}
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS_KNOWN_HOSTS: ${{ vars.VPS_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Deploy to VPS over SSH
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
           APP_DIR: ${{ vars.VPS_APP_DIR }}
+          GIT_SHA: ${{ github.sha }}
           GHCR_USER: ${{ github.actor }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          envs: GIT_SHA,APP_DIR,GHCR_USER,GHCR_TOKEN
-          script: |
-            set -e
-            cd "${APP_DIR}"
+        run: |
+          # Values go over stdin (not the remote command line) so the token never
+          # shows up in the VPS process list.
+          {
+            printf 'export APP_DIR=%q GIT_SHA=%q GHCR_USER=%q GHCR_TOKEN=%q\n' \
+              "$APP_DIR" "$GIT_SHA" "$GHCR_USER" "$GHCR_TOKEN"
+            cat <<'REMOTE'
+          set -euo pipefail
+          cd "${APP_DIR}"
 
-            # Pull the compose file / config for this commit (no building on the VPS).
-            git pull origin main
+          # Pull the compose file / config for this commit (no building on the VPS).
+          git pull --ff-only origin main
 
-            # Authenticate to GHCR with the workflow's short-lived token so the VPS
-            # can pull the private images. The token is valid only for this job run.
-            echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
+          # Authenticate to GHCR with the workflow's short-lived token so the VPS
+          # can pull the private images. Logged out on exit, success or failure.
+          echo "${GHCR_TOKEN}" | docker login ghcr.io -u "${GHCR_USER}" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
 
-            # Pin every service to the image built for this commit, then roll.
-            export CAMPBUDDY_TAG="${GIT_SHA}"
-            docker compose pull
-            docker compose up -d
+          # Pin every service to the image built for this commit, then roll.
+          export CAMPBUDDY_TAG="${GIT_SHA}"
+          docker compose pull
+          docker compose up -d
 
-            # --- post-deploy health check ---
-            # -a so crashed/exited containers (e.g. a failed migration in `app`)
-            # still show up; without it Compose V2 hides non-running containers
-            # and the check would pass over a container that died on startup.
-            # Wait (up to ~90s) for healthchecks to leave "starting", so the
-            # unhealthy check below sees a real verdict, not a fresh container.
-            for i in $(seq 1 30); do
-              starting=$(docker compose ps -a --format '{{.Service}} {{.Health}}' | awk '$2 == "starting"')
-              [ -z "$starting" ] && break
-              sleep 3
-            done
-            docker compose ps -a
+          # --- post-deploy health check ---
+          # -a so crashed/exited containers (e.g. a failed migration in `app`)
+          # still show up; without it Compose V2 hides non-running containers.
+          # Wait (up to ~90s) for healthchecks to leave "starting", so the
+          # unhealthy check below sees a real verdict, not a fresh container.
+          for i in $(seq 1 30); do
+            starting=$(docker compose ps -a --format '{{.Service}} {{.Health}}' | awk '$2 == "starting"')
+            [ -z "$starting" ] && break
+            sleep 3
+          done
+          docker compose ps -a
 
-            not_running=$(docker compose ps -a --format '{{.Service}} {{.State}}' | awk '$2 != "running"')
-            if [ -n "$not_running" ]; then
-              echo "::error::Services not running after deploy:"
-              echo "$not_running"
-              docker compose logs --tail=50
-              exit 1
-            fi
+          not_running=$(docker compose ps -a --format '{{.Service}} {{.State}}' | awk '$2 != "running"')
+          if [ -n "$not_running" ]; then
+            echo "::error::Services not running after deploy:"
+            echo "$not_running"
+            docker compose logs --tail=50
+            exit 1
+          fi
 
-            unhealthy=$(docker compose ps -a --format '{{.Service}} {{.Health}}' | awk '$2 == "unhealthy"')
-            if [ -n "$unhealthy" ]; then
-              echo "::error::Unhealthy services after deploy:"
-              echo "$unhealthy"
-              docker compose logs --tail=50
-              exit 1
-            fi
+          unhealthy=$(docker compose ps -a --format '{{.Service}} {{.Health}}' | awk '$2 == "unhealthy"')
+          if [ -n "$unhealthy" ]; then
+            echo "::error::Unhealthy services after deploy:"
+            echo "$unhealthy"
+            docker compose logs --tail=50
+            exit 1
+          fi
 
-            # Reclaim disk from dangling image layers left by the pull, and drop
-            # the (already-expiring) GHCR credentials from the VPS.
-            docker image prune -f
-            docker logout ghcr.io
+          # Reclaim disk from image layers no longer used by any container.
+          docker image prune -f
+          REMOTE
+          } | ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+                "${VPS_USER}@${VPS_HOST}" bash -s
