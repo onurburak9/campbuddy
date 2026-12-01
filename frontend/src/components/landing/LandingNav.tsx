@@ -1,37 +1,15 @@
 import { Link } from "react-router-dom";
-import { MoonIcon, SunIcon, TentGlyph } from "../ui/icons";
-import { Segmented, type SegmentedOption } from "../ui/Segmented";
-
-interface DayNightToggleProps {
-  night: boolean;
-  onChange: (night: boolean) => void;
-}
-
-const DAY_NIGHT: SegmentedOption<"day" | "night">[] = [
-  { value: "day", label: "Day", icon: SunIcon },
-  { value: "night", label: "Night", icon: MoonIcon },
-];
-
-export function DayNightToggle({ night, onChange }: DayNightToggleProps) {
-  return (
-    <Segmented
-      label="Day or night"
-      options={DAY_NIGHT}
-      value={night ? "night" : "day"}
-      onChange={(mode) => onChange(mode === "night")}
-      iconsOnPhone
-    />
-  );
-}
+import { TentGlyph } from "../ui/icons";
+import { DayNightSwitch } from "../mode/ModeSwitches";
 
 interface LandingNavProps {
-  /** Day/night toggle; omitted on pages with a fixed look (privacy). */
-  toggle?: DayNightToggleProps;
+  /** Show the Day/Night switch; off on pages with a fixed look (privacy). */
+  toggle?: boolean;
   /** Lie over the hero instead of taking its own row. */
   overlay?: boolean;
 }
 
-export function LandingNav({ toggle, overlay = false }: LandingNavProps) {
+export function LandingNav({ toggle = false, overlay = false }: LandingNavProps) {
   return (
     <header className={overlay ? "absolute inset-x-0 top-0 z-20" : "relative z-20"}>
       <nav aria-label="Main" className="flex items-center justify-between gap-4 px-4 py-4 md:px-7 md:py-[18px]">
@@ -42,7 +20,7 @@ export function LandingNav({ toggle, overlay = false }: LandingNavProps) {
         <div className="flex items-center gap-4 text-sm md:gap-[18px]">
           <a href="/#how-it-works" className="hidden opacity-85 hover:opacity-100 md:inline">How it works</a>
           <Link to="/login" className="opacity-85 hover:opacity-100">Log in</Link>
-          {toggle && <DayNightToggle {...toggle} />}
+          {toggle && <DayNightSwitch />}
         </div>
       </nav>
     </header>

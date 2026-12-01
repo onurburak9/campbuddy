@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { useTheme } from "../../contexts/ThemeContext";
+import { useMode } from "../../contexts/ModeContext";
 import { useAuth } from "../../contexts/AuthContext";
 import { cn } from "../../lib/cn";
 import { FeedbackWidget } from "../feedback/FeedbackWidget";
@@ -12,7 +12,7 @@ export function IconSidebar({ onOpenScans, open = false, onClose }: {
   open?: boolean;
   onClose?: () => void;
 }) {
-  const { theme, toggle } = useTheme();
+  const { mode, setSetting } = useMode();
   const { logout, user } = useAuth();
   const { pathname } = useLocation();
   const navigate = useNavigate();
@@ -144,13 +144,14 @@ export function IconSidebar({ onOpenScans, open = false, onClose }: {
                 role="menu"
                 className="absolute bottom-0 left-full z-50 ml-2 w-48 rounded-lg border border-sand-200 bg-white py-1 shadow-lg dark:border-[#222] dark:bg-[#1A1A1A]"
               >
+                {/* Picks the other mode for the whole site, which also stops following the device. */}
                 <button
                   role="menuitem"
-                  onClick={toggle}
+                  onClick={() => setSetting(mode === "night" ? "day" : "night")}
                   className="flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm text-stone-700 hover:bg-sand-100 dark:text-[#CCC] dark:hover:bg-[#222]"
                 >
-                  <img src={theme === "dark" ? "/icons/sun.svg" : "/icons/moon.svg"} alt="" className="h-5 w-5" />
-                  {theme === "dark" ? "Light mode" : "Dark mode"}
+                  <img src={mode === "night" ? "/icons/sun.svg" : "/icons/moon.svg"} alt="" className="h-5 w-5" />
+                  {mode === "night" ? "Switch to day" : "Switch to night"}
                 </button>
                 <button
                   role="menuitem"

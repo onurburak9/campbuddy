@@ -1,7 +1,11 @@
 import type { Config } from "tailwindcss";
 
 export default {
-  darkMode: "class",
+  // `dark:` follows the site-wide mode (data-mode on <html>, see ModeContext).
+  // `:is()` keeps the specificity the old `dark` class strategy had, so night
+  // colors still beat responsive ones like md:bg-white. Pages are moving to the
+  // tokens below, which switch by themselves.
+  darkMode: ["variant", '&:is([data-mode="night"] *)'],
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {

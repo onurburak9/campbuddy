@@ -5,6 +5,7 @@ import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { server } from "../../test/server";
 import { AuthProvider } from "../../contexts/AuthContext";
+import { ModeProvider } from "../../contexts/ModeContext";
 import { HomeRoute } from "./HomeRoute";
 
 function LoginProbe() {
@@ -17,15 +18,17 @@ function renderHome(path = "/") {
   return render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route path="/login" element={<LoginProbe />} />
-            <Route element={<HomeRoute><div>dashboard</div></HomeRoute>}>
-              <Route path="/" element={null} />
-              <Route path="/scans/:scanId/:tab?" element={null} />
-            </Route>
-          </Routes>
-        </MemoryRouter>
+        <ModeProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="/login" element={<LoginProbe />} />
+              <Route element={<HomeRoute><div>dashboard</div></HomeRoute>}>
+                <Route path="/" element={null} />
+                <Route path="/scans/:scanId/:tab?" element={null} />
+              </Route>
+            </Routes>
+          </MemoryRouter>
+        </ModeProvider>
       </AuthProvider>
     </QueryClientProvider>
   );

@@ -3,11 +3,12 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 
-const toggle = vi.fn();
+const setSetting = vi.fn();
+const mockMode = vi.fn((): "day" | "night" => "day");
 const logout = vi.fn().mockResolvedValue(undefined);
 const navigate = vi.fn();
 const mockUser = vi.fn((): { email: string; is_admin?: boolean } => ({ email: "a@b.c" }));
-vi.mock("../../contexts/ThemeContext", () => ({ useTheme: () => ({ theme: "light", toggle }) }));
+vi.mock("../../contexts/ModeContext", () => ({ useMode: () => ({ mode: mockMode(), setSetting }) }));
 vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ logout, user: mockUser() }) }));
 vi.mock("react-router-dom", async (orig) => ({
   ...(await orig<typeof import("react-router-dom")>()),
@@ -18,14 +19,26 @@ import { IconSidebar } from "./IconSidebar";
 
 afterEach(() => {
   mockUser.mockReturnValue({ email: "a@b.c" });
+  mockMode.mockReturnValue("day");
+  setSetting.mockClear();
 });
 
 describe("IconSidebar", () => {
-  it("toggles theme from the account menu", async () => {
+  it("switches the site to night from the account menu", async () => {
     render(<MemoryRouter><IconSidebar onOpenScans={vi.fn()} /></MemoryRouter>);
     await userEvent.click(screen.getByRole("button", { name: /account menu/i }));
-    await userEvent.click(screen.getByRole("menuitem", { name: /dark mode/i }));
-    expect(toggle).toHaveBeenCalledOnce();
+    await userEvent.click(screen.getByRole("menuitem", { name: "Switch to night" }));
+    expect(setSetting).toHaveBeenCalledOnce();
+    expect(setSetting).toHaveBeenCalledWith("night");
+  });
+
+  it("switches the site to day when it's night", async () => {
+    mockMode.mockReturnValue("night");
+    render(<MemoryRouter><IconSidebar onOpenScans={vi.fn()} /></MemoryRouter>);
+    await userEvent.click(screen.getByRole("button", { name: /account menu/i }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Switch to day" }));
+    expect(setSetting).toHaveBeenCalledOnce();
+    expect(setSetting).toHaveBeenCalledWith("day");
   });
 
   it("logs out from the account menu", async () => {

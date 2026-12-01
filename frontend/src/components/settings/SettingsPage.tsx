@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { IconSidebar } from "../layout/IconSidebar";
 import { MobileTopBar } from "../layout/MobileTopBar";
 import { ProfileForm } from "./ProfileForm";
+import { LookSetting } from "./LookSetting";
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -17,7 +18,10 @@ export function SettingsPage() {
       <div className="flex flex-1 flex-col overflow-hidden">
         <MobileTopBar title="Settings" onOpenSidebar={() => setSidebarOpen(true)} />
         <div className="flex flex-1 items-start justify-center overflow-y-auto p-6 md:p-10">
-          <ProfileForm />
+          <div className="w-full max-w-md space-y-8">
+            <ProfileForm />
+            <LookSetting />
+          </div>
         </div>
       </div>
     </div>

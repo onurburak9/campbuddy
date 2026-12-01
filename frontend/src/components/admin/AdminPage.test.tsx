@@ -9,7 +9,7 @@ import { server } from "../../test/server";
 const navigate = vi.fn();
 const mockUser = vi.fn((): { email: string; is_admin: boolean } => ({ email: "admin@e.com", is_admin: true }));
 vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ user: mockUser(), logout: vi.fn() }) }));
-vi.mock("../../contexts/ThemeContext", () => ({ useTheme: () => ({ theme: "light", toggle: vi.fn() }) }));
+vi.mock("../../contexts/ModeContext", () => ({ useMode: () => ({ mode: "day", setSetting: vi.fn() }) }));
 vi.mock("react-router-dom", async (orig) => ({
   ...(await orig<typeof import("react-router-dom")>()),
   useNavigate: () => navigate,

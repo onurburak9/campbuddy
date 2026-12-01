@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { LandingNav } from "../landing/LandingNav";
 import { LandingFooter } from "../landing/LandingFooter";
@@ -8,8 +8,9 @@ import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Toggle } from "../ui/Toggle";
 import { Tabs } from "../ui/Tabs";
-import { Segmented, type SegmentedOption } from "../ui/Segmented";
+import { Segmented } from "../ui/Segmented";
 import { MoonIcon, SunIcon, TentGlyph } from "../ui/icons";
+import { DayNightSwitch, ModeSettingSwitch } from "../mode/ModeSwitches";
 import { MODES, TOKEN_GROUPS, type Mode } from "../../styles/tokens";
 
 /**
@@ -17,42 +18,11 @@ import { MODES, TOKEN_GROUPS, type Mode } from "../../styles/tokens";
  * the real token, so the page can't drift from the app.
  */
 
-type ModeChoice = "system" | Mode;
-
-const MODE_CHOICES: SegmentedOption<ModeChoice>[] = [
-  { value: "system", label: "Match my device" },
-  { value: "day", label: "Day" },
-  { value: "night", label: "Night" },
-];
-
-const DAY_NIGHT: SegmentedOption<Mode>[] = [
-  { value: "day", label: "Day", icon: SunIcon },
-  { value: "night", label: "Night", icon: MoonIcon },
-];
-
 const MODE_NAME: Record<Mode, string> = { day: "Day", night: "Night" };
 
-function useDeviceMode(): Mode {
-  const query = "(prefers-color-scheme: dark)";
-  const [night, setNight] = useState(() => window.matchMedia?.(query).matches ?? false);
-  useEffect(() => {
-    const mq = window.matchMedia?.(query);
-    if (!mq) return;
-    const onChange = (e: MediaQueryListEvent) => setNight(e.matches);
-    mq.addEventListener("change", onChange);
-    return () => mq.removeEventListener("change", onChange);
-  }, []);
-  return night ? "night" : "day";
-}
-
 export function DesignPage() {
-  const device = useDeviceMode();
-  // This page's own preview mode. The site-wide setting arrives with #112.
-  const [choice, setChoice] = useState<ModeChoice>("system");
-  const mode = choice === "system" ? device : choice;
-
   return (
-    <div data-mode={mode} className="min-h-screen bg-page font-display text-ink transition-colors duration-[900ms]">
+    <div className="min-h-screen bg-page font-display text-ink transition-colors duration-[900ms]">
       <LandingNav />
       <main className="mx-auto max-w-5xl px-4 pb-16 pt-6 md:px-10">
         <p className="font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">campbuddy design rules</p>
@@ -65,17 +35,17 @@ export function DesignPage() {
         <Section title="Mode">
           <Help>
             Day and night are one setting for the whole site. It follows the device (
-            <span className="font-code">prefers-color-scheme</span>) until someone picks. Try it here: this switch changes
-            only this page.
+            <span className="font-code">prefers-color-scheme</span>) until someone picks, and the pick is remembered. This
+            is the real switch: it changes every page.
           </Help>
-          <Segmented label="Mode" options={MODE_CHOICES} value={choice} onChange={setChoice} />
+          <ModeSettingSwitch label="Mode" />
         </Section>
 
         <Section title="Top bar on public pages">
           <Help>The logo and the name always go home: the landing page when you're logged out, your dashboard when you're logged in.</Help>
           <div className="space-y-2">
-            <TopBarSample state="logged out" pageMode={mode} />
-            <TopBarSample state="logged in" pageMode={mode} />
+            <TopBarSample state="logged out" />
+            <TopBarSample state="logged in" />
           </div>
         </Section>
 
@@ -305,13 +275,9 @@ function Sample({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
-function TopBarSample({ state, pageMode }: { state: "logged out" | "logged in"; pageMode: Mode }) {
-  // Follows the page until someone uses this sample's own toggle.
-  const [picked, setPicked] = useState<Mode | null>(null);
-  const mode = picked ?? pageMode;
+function TopBarSample({ state }: { state: "logged out" | "logged in" }) {
   return (
     <div
-      data-mode={mode}
       className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-[18px] border border-line bg-surface px-4 py-3 text-ink transition-colors duration-[900ms]"
     >
       <span className="w-24 font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">{state}</span>
@@ -330,7 +296,7 @@ function TopBarSample({ state, pageMode }: { state: "logged out" | "logged in"; 
         ) : (
           <Link to="/login">Log in</Link>
         )}
-        <Segmented label={`Day or night, ${state} sample`} options={DAY_NIGHT} value={mode} onChange={setPicked} iconsOnPhone />
+        <DayNightSwitch label={`Day or night, ${state} sample`} />
       </div>
     </div>
   );

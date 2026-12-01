@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-const MODE_KEY = "campbuddy.landing.mode";
+const MODE_KEY = "campbuddy.mode";
 
 test.beforeEach(async ({ page }) => {
   // Logged-out visitor: every API call is unauthenticated.
@@ -28,17 +28,18 @@ test("logged-out visitors see the landing page at /", async ({ page }) => {
 
 test("the day/night toggle switches the page and the headline", async ({ page }) => {
   await openIn(page, "day");
-  const landing = page.locator(".landing");
-  await expect(landing).toHaveAttribute("data-mode", "day");
+  // The site-wide mode lives on <html>.
+  const root = page.locator("html");
+  await expect(root).toHaveAttribute("data-mode", "day");
 
   await page.getByRole("button", { name: "Night" }).click();
-  await expect(landing).toHaveAttribute("data-mode", "night");
+  await expect(root).toHaveAttribute("data-mode", "night");
   await expect(page.getByRole("heading", { level: 1, name: /Close the tab\. We'll keep watch\./ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Night" })).toHaveAttribute("aria-pressed", "true");
 
   // The choice is remembered.
   await page.reload();
-  await expect(landing).toHaveAttribute("data-mode", "night");
+  await expect(root).toHaveAttribute("data-mode", "night");
 });
 
 test("the campsite scene renders in the hero", async ({ page }) => {
