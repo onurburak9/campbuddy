@@ -6,6 +6,17 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 
+from playwright_service.login_outcome import (
+    AUTH_LIKE,
+    AUTH_PATH,
+    DETAIL_UNKNOWN,
+    LoginFailed,
+    auth_error_text,
+    classify_login,
+    login_event,
+    looks_blocked,
+)
+
 logger = logging.getLogger(__name__)
 
 try:
@@ -37,6 +48,9 @@ ORDER_DETAILS_PATH = "/camping/reservations/orderdetails"
 HEADLESS_ENV_VAR = "PLAYWRIGHT_HEADLESS"
 
 LOGIN_TIMEOUT_MS = 45_000
+# The logged-in marker is polled rather than awaited in one 45s call, so a
+# rejection from the auth endpoint ends the wait as soon as it arrives.
+LOGIN_POLL_MS = 1_000
 ORDER_DETAILS_TIMEOUT_MS = 20_000
 STOP_TIMEOUT_SECONDS = 30
 
@@ -96,10 +110,55 @@ def _set_search_session(page, check_in: date, check_out: date) -> None:
     }}""")
 
 
-def _login(page, email: str, password: str) -> None:
+def _browser_build(page) -> str | None:
+    try:
+        return f"{page.context.browser.browser_type.name}/{page.context.browser.version}"
+    except Exception:
+        return None
+
+
+def _watch_auth_replies(signals: dict):
+    """A response handler that records the sign-in endpoint's reply.
+
+    Only the reply is read — request bodies carry the password. The status and
+    the reduced error text are all that is kept (see auth_error_text).
+    """
+    def on_response(resp):
+        try:
+            if resp.request.method != "POST":
+                return
+            url = resp.url
+            if "recreation.gov" not in url:
+                return
+            if AUTH_PATH in url:
+                signals["auth_status"] = resp.status
+                # A 2xx is the JWT plus the account object (#77): read nothing
+                # from it, not even an innocuous-looking message field.
+                if resp.status >= 400:
+                    try:
+                        signals["auth_error"] = auth_error_text(resp.text())
+                    except Exception:
+                        signals["auth_error"] = None
+            elif signals["submitted"] and AUTH_LIKE.search(url.split("?", 1)[0]):
+                signals["unmatched_auth_posts"] += 1
+        except Exception as e:  # never let observability break the login
+            logger.warning("Auth response handler failed: %s", e)
+    return on_response
+
+
+def _drive_login(page, email: str, password: str, signals: dict) -> None:
     # /log-in redirects to the homepage and renders sign-in as a modal.
     page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=30_000)
-    page.wait_for_selector(EMAIL_SELECTOR, timeout=30_000)
+    try:
+        page.wait_for_selector(EMAIL_SELECTOR, timeout=30_000)
+    except PlaywrightTimeout:
+        try:
+            body = page.evaluate("() => document.body ? document.body.innerText.slice(0, 2000) : ''")
+            signals["blocked_page"] = looks_blocked(page.title() or "", body or "")
+        except Exception:
+            pass
+        return
+    signals["form_rendered"] = True
     _jitter(600, 1200)
     _human_type(page, EMAIL_SELECTOR, email)
     _jitter(400, 800)
@@ -108,8 +167,58 @@ def _login(page, email: str, password: str) -> None:
     submit = page.get_by_role("button", name=SUBMIT_BUTTON_NAME, exact=True).first
     submit.hover()
     _jitter(200, 500)
+    signals["submitted"] = True
     submit.click()
-    page.wait_for_selector(LOGGED_IN_SELECTOR, timeout=LOGIN_TIMEOUT_MS)
+    for _ in range(LOGIN_TIMEOUT_MS // LOGIN_POLL_MS):
+        try:
+            page.wait_for_selector(LOGGED_IN_SELECTOR, timeout=LOGIN_POLL_MS)
+            signals["logged_in"] = True
+            return
+        except PlaywrightTimeout:
+            status = signals["auth_status"]
+            if status is not None and status >= 400:
+                return
+
+
+def _log_login(page, signals: dict, started: float, detail: str | None, **extra) -> None:
+    logger.info(login_event(
+        result="success" if detail is None else "failure",
+        login_detail=detail,
+        auth_status=signals["auth_status"],
+        unmatched_auth_posts=signals["unmatched_auth_posts"],
+        duration_ms=_elapsed_ms(started),
+        browser=_browser_build(page),
+        **extra,
+        auth_error=signals["auth_error"],
+    ))
+
+
+def _login(page, email: str, password: str) -> None:
+    """Sign in, or raise LoginFailed saying why. Emits one recgov_login event."""
+    started = time.monotonic()
+    signals = {
+        "form_rendered": False, "blocked_page": False, "submitted": False,
+        "auth_status": None, "auth_error": None, "unmatched_auth_posts": 0,
+        "logged_in": False,
+    }
+    on_response = _watch_auth_replies(signals)
+    page.on("response", on_response)
+    try:
+        _drive_login(page, email, password, signals)
+    except Exception as e:
+        # Navigation errors and the like: not a classified rejection, but they
+        # must still show up in the recgov_login stream. Type only — messages
+        # can embed URLs and page text.
+        _log_login(page, signals, started, DETAIL_UNKNOWN, error_type=type(e).__name__)
+        raise
+    finally:
+        page.remove_listener("response", on_response)
+
+    detail = classify_login(signals)
+    _log_login(page, signals, started, detail)
+    if detail is not None:
+        raise LoginFailed(detail, status=signals["auth_status"],
+                          server_error=signals["auth_error"])
     logger.info("Login successful")
 
 
@@ -293,6 +402,15 @@ def shutdown_browser(wait: bool = True) -> None:
     _browser_state["browser"] = None
 
 
+def _failure(e: Exception) -> dict:
+    """The result for an attempt that never reached the cart."""
+    result = {"success": False, "error": str(e)}
+    if isinstance(e, LoginFailed):
+        result["login_detail"] = e.detail
+        result["login_status"] = e.status
+    return result
+
+
 def add_to_cart(booking_url: str, email: str, password: str, check_in: str, check_out: str) -> dict:
     def work(page):
         _login(page, email, password)
@@ -302,7 +420,7 @@ def add_to_cart(booking_url: str, email: str, password: str, check_in: str, chec
         return run_in_browser_thread(lambda: _with_page(work))
     except Exception as e:
         logger.error("Playwright error: %s", e)
-        return {"success": False, "error": str(e)}
+        return _failure(e)
 
 
 def add_to_cart_batch(email: str, password: str, sites: list[dict]) -> list[dict]:
@@ -314,4 +432,4 @@ def add_to_cart_batch(email: str, password: str, sites: list[dict]) -> list[dict
         return run_in_browser_thread(lambda: _with_page(work))
     except Exception as e:
         logger.error("Batch login/setup error: %s", e)
-        return [{"success": False, "error": str(e)} for _ in sites]
+        return [_failure(e) for _ in sites]

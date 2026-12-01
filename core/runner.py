@@ -17,6 +17,7 @@ from core.events import (
     RESULT_SUCCESS,
     cart_add_event,
     classify_cart_error,
+    login_detail_label,
 )
 from core.notifier import (
     notify_available,
@@ -210,12 +211,15 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
                     row.cart_error = error
                     if carted:
                         row.cart_added_at = now
+                login_detail = None if carted else login_detail_label(res.get("login_detail"))
                 logger.info(cart_add_event(
                     result=RESULT_SUCCESS if carted else RESULT_FAILURE,
                     scan_id=scan_id,
                     campsite_id=row.campsite_id if row else None,
-                    reason=None if carted else classify_cart_error(error),
+                    reason=None if carted else classify_cart_error(error, login_detail),
                     duration_ms=res.get("duration_ms"),
+                    login_detail=login_detail,
+                    login_status=None if carted else res.get("login_status"),
                     error=error,
                 ))
         notify_cart_results(scan, payloads, settings)

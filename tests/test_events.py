@@ -124,3 +124,41 @@ def test_reason_codes_are_all_label_safe():
                    REASON_UNKNOWN):
         assert reason == reason.strip()
         assert " " not in reason and '"' not in reason
+
+
+# --------------------------------------------------------------------------
+# login_detail — why a sign-in failed, from the sidecar
+# --------------------------------------------------------------------------
+
+from core.events import LOGIN_DETAILS, login_detail_label  # noqa: E402
+
+
+def test_an_explicit_login_detail_makes_it_a_login_failure():
+    """The structured field wins over guessing from the message text."""
+    assert classify_cart_error("anything at all", login_detail="challenge_required") == REASON_LOGIN_FAILED
+
+
+def test_the_new_sign_in_error_text_still_classifies_without_the_field():
+    """During a deploy an older app can meet a newer sidecar, or vice versa."""
+    error = "Log in to Recreation.gov failed: challenge_required (HTTP 400: additional challenge required)"
+    assert classify_cart_error(error) == REASON_LOGIN_FAILED
+
+
+def test_app_and_sidecar_agree_on_the_login_details():
+    """core can't import playwright_service in production (separate images),
+    so the closed set is mirrored. This keeps the copies in step."""
+    from playwright_service.login_outcome import LOGIN_DETAILS as SIDECAR
+    assert LOGIN_DETAILS == SIDECAR
+
+
+def test_known_login_details_pass_through():
+    assert login_detail_label("challenge_required") == "challenge_required"
+
+
+def test_unexpected_login_details_are_bucketed_as_unknown():
+    """Label values must stay a closed set even if the sidecar misbehaves."""
+    assert login_detail_label("something new with spaces") == "unknown"
+
+
+def test_absent_login_detail_stays_absent():
+    assert login_detail_label(None) is None

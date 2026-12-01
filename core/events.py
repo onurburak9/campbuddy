@@ -32,6 +32,20 @@ REASON_SIDECAR_ERROR = "sidecar_error"
 REASON_OVER_CAP = "over_cap"
 REASON_UNKNOWN = "unknown"
 
+# Why a sign-in failed, as reported by the sidecar alongside
+# `reason=login_failed`. Mirrors playwright_service.login_outcome.LOGIN_DETAILS
+# — the app image cannot import the sidecar package — and a test keeps the two
+# in step. Also a Grafana label, so it is a closed set too.
+LOGIN_DETAILS = frozenset({
+    "challenge_required",   # 4xx "additional challenge required": low reCAPTCHA score
+    "auth_rejected",        # any other 4xx/5xx from the auth endpoint
+    "no_auth_request",      # submitted, auth endpoint never answered
+    "no_logged_in_marker",  # auth 2xx, account button never appeared
+    "stale_selectors",      # login form never rendered
+    "edge_block",           # login page itself was blocked/challenged
+    "unknown",
+})
+
 _WHITESPACE = re.compile(r"\s+")
 _NEEDS_QUOTING = re.compile(r'[\s"=]')
 
@@ -72,8 +86,22 @@ def cart_add_event(
     )
 
 
-def classify_cart_error(error: str | None) -> str:
-    """Map a sidecar error message onto a low-cardinality reason code."""
+def login_detail_label(detail: str | None) -> str | None:
+    """Keep a sidecar-supplied login_detail inside the closed set."""
+    if detail is None:
+        return None
+    return detail if detail in LOGIN_DETAILS else "unknown"
+
+
+def classify_cart_error(error: str | None, login_detail: str | None = None) -> str:
+    """Map a sidecar result onto a low-cardinality reason code.
+
+    The structured `login_detail` is authoritative; the message matching below
+    is the fallback for results that don't carry it (older sidecar images,
+    errors raised outside sign-in).
+    """
+    if login_detail:
+        return REASON_LOGIN_FAILED
     if not error:
         return REASON_UNKNOWN
     text = error.lower()
