@@ -17,6 +17,13 @@ _UPDATABLE = {
 }
 
 
+def _require_admin_for_autobook(user, enabling: bool) -> None:
+    # Auto-hold is admin-only while the droplet's Recreation.gov sign-in is
+    # unreliable. Gate it here, not just in the UI, so the API can't bypass it.
+    if enabling and not user.is_admin:
+        raise Forbidden("Auto-hold is currently limited to admins")
+
+
 def _require_creds_for_autobook(user, enabled: bool) -> None:
     if enabled and not (user.recreationgov_email and user.recreationgov_password):
         raise ValidationFailed(
@@ -68,6 +75,7 @@ def create_scan(db, user_id: int, data: dict) -> Scan:
     )
     if active_count >= user.scan_limit:
         raise LimitExceeded(f"Scan limit of {user.scan_limit} reached")
+    _require_admin_for_autobook(user, bool(data.get("auto_book", False)))
     _require_creds_for_autobook(user, bool(data.get("auto_book", False)))
     _require_nights_fit_windows(data.get("nights", 1), data["search_windows"])
     scan = Scan(user_id=user_id, **data)
@@ -79,6 +87,9 @@ def create_scan(db, user_id: int, data: dict) -> Scan:
 def update_scan(db, scan_id: int, user_id: int, data: dict) -> Scan:
     scan = get_scan(db, scan_id, user_id)
     effective_auto_book = data.get("auto_book", scan.auto_book)
+    # Only turning it on is gated: a scan that already has auto-hold (e.g. an
+    # admin who was later demoted) can still be edited or have it switched off.
+    _require_admin_for_autobook(scan.user, bool(effective_auto_book) and not scan.auto_book)
     _require_creds_for_autobook(scan.user, bool(effective_auto_book))
     if "nights" in data or "search_windows" in data:
         effective_nights = data.get("nights", scan.nights)

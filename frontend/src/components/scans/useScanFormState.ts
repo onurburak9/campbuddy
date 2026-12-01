@@ -21,6 +21,7 @@ export interface ScanFormState {
   notifyEmail: boolean;
   notifyTelegram: boolean;
   notifyNewOnly: boolean;
+  autoBook: boolean;
 }
 
 export type Setter = <K extends keyof ScanFormState>(key: K, value: ScanFormState[K]) => void;
@@ -45,6 +46,7 @@ function fromScan(scan?: Scan): ScanFormState {
     notifyEmail: scan?.notify_via_email ?? true,
     notifyTelegram: scan?.notify_via_telegram ?? false,
     notifyNewOnly: scan?.notify_on_new_only ?? true,
+    autoBook: scan?.auto_book ?? false,
   };
 }
 
@@ -70,6 +72,7 @@ export function useScanFormState(scan?: Scan) {
     notify_via_email: state.notifyEmail,
     notify_via_telegram: state.notifyTelegram,
     notify_on_new_only: state.notifyNewOnly,
+    auto_book: state.autoBook,
   });
 
   const toScanUpdatePayload = (): ScanUpdatePayload => {

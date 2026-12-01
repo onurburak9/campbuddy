@@ -91,4 +91,5 @@ def me(db: Session = Depends(get_db_dep), user=Depends(get_current_user)):
         scans_used=scans_used(db, user.id),
         has_telegram=bool(user.telegram_chat_id),
         is_admin=user.is_admin,
+        has_recgov_credentials=bool(user.recreationgov_email and user.recreationgov_password),
     )

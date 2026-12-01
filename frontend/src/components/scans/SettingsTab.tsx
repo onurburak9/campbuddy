@@ -38,6 +38,8 @@ export function SettingsTab({ scan }: { scan: Scan }) {
         state={form.state}
         set={form.set}
         telegramAvailable={!!user?.has_telegram}
+        isAdmin={!!user?.is_admin}
+        hasRecgovCredentials={!!user?.has_recgov_credentials}
       />
       <div className="flex items-center gap-3">
         <Button onClick={onSave} disabled={update.isPending}>

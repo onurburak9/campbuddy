@@ -20,7 +20,7 @@ function makeState(): ScanFormState {
     pollingInterval: 300,
     notifyEmail: true,
     notifyTelegram: false,
-    notifyNewOnly: true,
+    notifyNewOnly: true, autoBook: false,
   };
 }
 

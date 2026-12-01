@@ -5,7 +5,10 @@ import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { server } from "../../test/server";
 
-const mockUser = vi.fn((): { id: number; email: string; has_telegram: boolean; scan_limit: number; scans_used: number } => ({
+const mockUser = vi.fn((): {
+  id: number; email: string; has_telegram: boolean; scan_limit: number; scans_used: number;
+  is_admin?: boolean; has_recgov_credentials?: boolean;
+} => ({
   id: 1, email: "a@b.c", has_telegram: true, scan_limit: 5, scans_used: 1,
 }));
 vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ user: mockUser() }) }));
@@ -71,6 +74,53 @@ describe("ScanWizardPanel", () => {
     // Step 3 — create
     await userEvent.click(screen.getByRole("button", { name: /create scan/i }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(99));
+  });
+
+async function advanceToNotifications() {
+    await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
+    await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /add window/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
+    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+  }
+
+  it("lets an admin create a scan with auto-hold on (auto_book=true in the POST)", async () => {
+    mockUser.mockReturnValue({
+      id: 1, email: "a@b.c", has_telegram: true, scan_limit: 5, scans_used: 1,
+      is_admin: true, has_recgov_credentials: true,
+    });
+    let posted: any = null;
+    server.use(http.post("/api/v1/scans", async ({ request }) => {
+      posted = await request.json();
+      return HttpResponse.json({ ...posted, id: 99, user_id: 1, status: "active", created_at: "x" });
+    }));
+    const onCreated = vi.fn();
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={onCreated} />);
+    await advanceToNotifications();
+
+    await userEvent.click(screen.getByRole("switch", { name: /auto-hold in cart/i }));
+    await userEvent.click(screen.getByRole("button", { name: /create scan/i }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(99));
+    expect(posted.auto_book).toBe(true);
+  });
+
+  it("hides auto-hold from non-admins and sends auto_book=false", async () => {
+    let posted: any = null;
+    server.use(http.post("/api/v1/scans", async ({ request }) => {
+      posted = await request.json();
+      return HttpResponse.json({ ...posted, id: 99, user_id: 1, status: "active", created_at: "x" });
+    }));
+    const onCreated = vi.fn();
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={onCreated} />);
+    await advanceToNotifications();
+
+    expect(screen.queryByRole("switch", { name: /auto-hold in cart/i })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /create scan/i }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(99));
+    expect(posted.auto_book).toBe(false);
   });
 
   it("disables Create Scan and shows a message when the user is at their scan limit", async () => {

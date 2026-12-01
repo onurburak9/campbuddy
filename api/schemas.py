@@ -68,6 +68,7 @@ class MeResponse(BaseModel):
     scans_used: int
     has_telegram: bool
     is_admin: bool
+    has_recgov_credentials: bool
 
     class Config:
         orm_mode = True
