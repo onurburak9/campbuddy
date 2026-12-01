@@ -115,7 +115,7 @@ A successful add is detected by the redirect to `/camping/reservations/orderdeta
 
 `playwright_service/selector_check.py` probes the live login and campsite pages for every selector `browser.py` depends on, without credentials: `docker compose exec playwright python -m playwright_service.selector_check`. Run it when cart-add starts failing.
 
-Dates are pre-selected by injecting `r1s_search_session` into `localStorage` before navigating to the campsite page — see [`docs/superpowers/recreation-gov-checkout-flow.md`](docs/superpowers/recreation-gov-checkout-flow.md) for the full site map.
+Dates are pre-selected by injecting `r1s_search_session` into `localStorage` before navigating to the campsite page. Alert links instead carry `startDate`/`endDate` (`MM/DD/YYYY`) in the campsite URL, which Recreation.gov honours (`core/booking_links.py`) — see [`docs/superpowers/recreation-gov-checkout-flow.md`](docs/superpowers/recreation-gov-checkout-flow.md) for the full site map.
 
 ### Service Layer (`core/services/`)
 Shared business logic imported by both the API routes and the CLI. Three modules:

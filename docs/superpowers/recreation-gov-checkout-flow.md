@@ -50,9 +50,24 @@ Use `domcontentloaded`, not `networkidle`. Recreation.gov continuously polls bac
 
 ## Phase 2: Date Selection via localStorage
 
-### Why not URL parameters?
+### URL parameters (verified 2026-11-30)
 
-`?arrival_dt=06-01-2026&departure_dt=06-02-2026` appears to pre-select dates only when the React app already has session state (previously selected dates stored in memory). In a fresh headless session they are ignored. **Do not rely on URL parameters.**
+The campsite page **does** take the stay dates from the URL, under these names and in this format:
+
+```
+https://www.recreation.gov/camping/campsites/{id}?startDate=MM/DD/YYYY&endDate=MM/DD/YYYY
+```
+
+In a fresh browser profile with nothing in localStorage, this pre-selects the dates and shows **Add to Cart**. URL-encoded slashes (`%2F`, as `urlencode` produces) work too. Signed out, Add to Cart opens a login modal on the same page and the dates stay selected. The alert emails link this way (`core/booking_links.py`).
+
+What does **not** work:
+- `arrival_dt`/`departure_dt`, `checkin`/`checkout`
+- ISO (`2027-01-13`) or `MM-DD-YYYY` dates
+- the campground page (`/camping/campgrounds/{id}`), which ignores them
+
+The page also reads `book_now=true`, which adds the site to the cart automatically once dates are set. CampBuddy does **not** use it: a click on an alert link must never place a hold.
+
+The sidecar still uses the localStorage method below.
 
 ### The localStorage key
 
