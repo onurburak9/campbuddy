@@ -15,7 +15,7 @@ describe("ForgotPasswordForm", () => {
     forgotPassword.mockResolvedValueOnce(undefined);
     render(<MemoryRouter><ForgotPasswordForm /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText(/email/i), "a@b.c");
-    await userEvent.click(screen.getByRole("button", { name: /send reset link/i }));
+    await userEvent.click(screen.getByRole("button", { name: /send link/i }));
     await waitFor(() => expect(screen.getByText(/check your email/i)).toBeInTheDocument());
     expect(forgotPassword).toHaveBeenCalledWith("a@b.c");
   });
@@ -24,7 +24,7 @@ describe("ForgotPasswordForm", () => {
     forgotPassword.mockResolvedValueOnce(undefined);
     render(<MemoryRouter><ForgotPasswordForm /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText(/email/i), "ghost@b.c");
-    await userEvent.click(screen.getByRole("button", { name: /send reset link/i }));
+    await userEvent.click(screen.getByRole("button", { name: /send link/i }));
     await waitFor(() => expect(screen.getByText(/check your email/i)).toBeInTheDocument());
   });
 });

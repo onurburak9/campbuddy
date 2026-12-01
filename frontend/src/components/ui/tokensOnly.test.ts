@@ -5,9 +5,12 @@ import { describe, it, expect } from "vitest";
 // would be a color that ignores the mode.
 const sources = import.meta.glob(["./*.tsx", "!./*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
-// Pages built from the primitives join this list as they move to tokens
-// (#116–#121). The app shell: menu bar, scan list, phone top bar, page frame.
-const pages = import.meta.glob(
+// The auth pages (log in, register, forgot and reset password) are on tokens too.
+const authSources = import.meta.glob(["../auth/*.tsx", "!../auth/*.test.tsx"], { query: "?raw", import: "default", eager: true }) as Record<string, string>;
+
+// So is the app shell (#117): the menu bar, the scan list, the phone's top bar and the page frame.
+// Other app pages join as they move to tokens (#118–#121).
+const shellSources = import.meta.glob(
   [
     "../layout/IconSidebar.tsx",
     "../layout/ScanListPanel.tsx",
@@ -19,14 +22,18 @@ const pages = import.meta.glob(
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
 
+function expectTokensOnly(src: string) {
+  expect(src).not.toMatch(/\bdark:/);
+  expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+}
+
 describe("ui primitives", () => {
   it("finds the primitives", () => {
     expect(Object.keys(sources)).toEqual(expect.arrayContaining(["./Button.tsx", "./Badge.tsx", "./Segmented.tsx", "./Tabs.tsx"]));
   });
 
   it.each(Object.entries(sources))("%s has no dark: overrides or hex colors", (_file, src) => {
-    expect(src).not.toMatch(/\bdark:/);
-    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+    expectTokensOnly(src);
   });
 
 
@@ -36,13 +43,34 @@ describe("ui primitives", () => {
   });
 });
 
-describe("pages on tokens", () => {
-  it("finds every listed page", () => {
-    expect(Object.keys(pages)).toHaveLength(6);
+describe("auth pages", () => {
+  it("finds the layout and the four forms", () => {
+    expect(Object.keys(authSources)).toEqual(
+      expect.arrayContaining([
+        "../auth/AuthLayout.tsx",
+        "../auth/LoginForm.tsx",
+        "../auth/RegisterForm.tsx",
+        "../auth/ForgotPasswordForm.tsx",
+        "../auth/ResetPasswordForm.tsx",
+      ]),
+    );
   });
 
-  it.each(Object.entries(pages))("%s has no dark: overrides or hex colors", (_file, src) => {
-    expect(src).not.toMatch(/\bdark:/);
-    expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+  it.each(Object.entries(authSources))("%s has no dark: overrides or hex colors", (_file, src) => {
+    expectTokensOnly(src);
+  });
+
+  it.each(Object.entries(authSources))("%s has no emoji", (_file, src) => {
+    expect(src).not.toMatch(/\p{Extended_Pictographic}/u);
+  });
+});
+
+describe("app shell", () => {
+  it("finds every shell file", () => {
+    expect(Object.keys(shellSources)).toHaveLength(6);
+  });
+
+  it.each(Object.entries(shellSources))("%s has no dark: overrides or hex colors", (_file, src) => {
+    expectTokensOnly(src);
   });
 });

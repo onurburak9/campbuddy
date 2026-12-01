@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 260" preserveAspectRatio="xMidYMax slice">
+  <!-- Two low-poly ridges with a tent and a small campfire. Values: docs/design/app-mockups.html (.vignette). -->
+  <path d="M0 200 L90 120 L150 170 L240 90 L330 160 L420 100 L520 170 L600 120 L760 190 L760 260 L0 260Z" fill="#2E6F40" fill-opacity=".55"/>
+  <path d="M0 230 L120 170 L200 210 L300 160 L420 215 L540 175 L640 215 L760 200 L760 260 L0 260Z" fill="#235732"/>
+  <path d="M350 214 L380 170 L410 214Z" fill="#E9A23B"/>
+  <path d="M372 214 L380 196 L388 214Z" fill="#C7522A"/>
+  <path d="M440 214 l6 -14 l6 14Z" fill="#FF9A3D"/>
+</svg>
