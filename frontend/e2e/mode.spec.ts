@@ -9,12 +9,9 @@ const html = (page: Page) => page.locator("html");
 /** The app's menu bar, painted with the --rail token. */
 const menuBar = (page: Page) => page.locator("nav").filter({ has: page.getByRole("link", { name: "Settings" }) });
 const RAIL = { day: "rgb(19, 48, 31)", night: "rgb(6, 10, 24)" };
-/**
- * The dashboard's welcome heading still colors itself with a dark: class, so it
- * shows that dark: follows the mode too. Drop this once no dark: is left (#116–#121).
- */
-const welcome = (page: Page) => page.getByRole("heading", { name: "Welcome to CampBuddy" });
-const WELCOME_NIGHT = "rgb(204, 204, 204)";
+/** The first-visit heading on the dashboard, in --ink: night ink once the mode is night. */
+const welcome = (page: Page) => page.getByRole("heading", { name: "Pick your first campground." });
+const WELCOME_NIGHT = "rgb(240, 239, 237)";
 
 async function logIn(page: Page) {
   await page.getByLabel("Email").fill(TEST_USER.email);
@@ -51,7 +48,7 @@ test("a toggle on the landing page carries into the dashboard", async ({ page })
   await expect(authToggle.getByRole("button", { name: "Night" })).toHaveAttribute("aria-pressed", "true");
   await logIn(page);
 
-  // The dashboard is night too, the tokens and the old dark: classes alike.
+  // The dashboard is night too: the menu bar and the page's tokens.
   await expect(menuBar(page)).toBeVisible();
   await expect(html(page)).toHaveAttribute("data-mode", "night");
   await expect(menuBar(page)).toHaveCSS("background-color", RAIL.night);

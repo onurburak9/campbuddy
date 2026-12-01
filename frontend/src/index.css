@@ -58,6 +58,8 @@
     /* The open item's icon and the logo, and the account button: the same in both modes */
     --rail-ink-on: #faf9f6;
     --avatar: #2e6f40;
+    /* Dims the page behind the tour */
+    --scrim: rgba(8, 14, 30, 0.45);
     /* Scan list */
     --listbg: #ffffff;
     --listitem: #eef5fa;

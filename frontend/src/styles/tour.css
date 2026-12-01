@@ -1,84 +1,134 @@
+/*
+ * The driver.js tour, as in the mockups (docs/design/app-mockups.html,
+ * "Tutorial"): a campfire ring around what it points at, a dimmed page, and a
+ * calm card with step pips and pill buttons. Colors are tokens only, so day and
+ * night come for free.
+ */
+
+/* The dimmed page. driver.js paints it as an SVG path with an inline fill and
+   opacity, so the token needs !important to win. */
+.driver-overlay path {
+  fill: var(--scrim) !important;
+  opacity: 1 !important;
+}
+
+/* The campfire ring around the highlighted element. */
+.driver-active-element {
+  outline: 3px solid var(--focus);
+  outline-offset: 6px;
+  border-radius: 16px;
+}
+
 .driver-popover {
-  background-color: #ffffff;
-  color: #1c1917;
-  border-radius: 0.5rem;
-  border: 1px solid #DFDCD9;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.15);
+  box-sizing: border-box;
+  width: 320px;
+  max-width: calc(100vw - 32px);
+  padding: 18px 18px 14px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background-color: var(--surface);
+  color: var(--ink);
+  font-family: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
+}
+
+/* Pips on the left, "2 of 4" on the right. */
+.cb-tour-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+}
+.cb-tour-pips {
+  display: flex;
+  gap: 5px;
+}
+.cb-tour-pips i {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: var(--line-strong);
+}
+.cb-tour-pips i.on {
+  width: 18px;
+  background-color: var(--accent);
+}
+.driver-popover .driver-popover-progress-text {
+  display: block;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 11px;
+  color: var(--soft);
 }
 
 .driver-popover-title {
-  color: #1c1917;
+  margin: 0 0 6px;
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ink);
 }
 
 .driver-popover-description {
-  color: #57534e;
+  margin: 0;
+  font-family: inherit;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--soft);
 }
 
-.driver-popover-progress-text {
-  color: #78716c;
+.driver-popover-footer {
+  margin-top: 14px;
+}
+.driver-popover-navigation-btns {
+  gap: 8px;
 }
 
-.driver-popover-footer-btn.driver-popover-next-btn,
-.driver-popover-footer-btn.driver-popover-done-btn {
-  background-color: #2E6F40;
-  border-color: #2E6F40;
-  color: #ffffff;
+/* Skip (quiet), Back (chip), Next (the one campfire button). */
+.driver-popover .driver-popover-footer-btn {
+  border-radius: 9999px;
+  padding: 6px 13px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-shadow: none;
+  transition: background-color 0.2s, color 0.2s;
+}
+.driver-popover .driver-popover-footer-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.driver-popover .cb-tour-skip {
+  /* Last in the DOM, so the card opens with focus on Next; shown first. */
+  order: -1;
+  border: 0;
+  background: none;
+  color: var(--soft);
+}
+.driver-popover .cb-tour-skip:hover {
+  color: var(--ink);
+}
+.driver-popover .driver-popover-prev-btn {
+  border: 1.5px solid var(--chipline);
+  background-color: var(--chip);
+  color: var(--ink);
+}
+/* No Back on the first step. driver.js shows buttons with an inline display. */
+.driver-popover .driver-popover-prev-btn.driver-popover-btn-disabled {
+  display: none !important;
+}
+.driver-popover .driver-popover-next-btn,
+.driver-popover .driver-popover-done-btn {
+  border: 0;
+  background-color: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 6px 16px var(--accent-glow);
 }
 
-.driver-popover-footer-btn.driver-popover-next-btn:hover,
-.driver-popover-footer-btn.driver-popover-done-btn:hover {
-  background-color: #235732;
-  border-color: #235732;
-}
-
-.driver-popover-close-btn {
-  color: #a8a29e;
-}
-
-.driver-popover-close-btn:hover,
-.driver-popover-close-btn:focus {
-  color: #1c1917;
-}
-
-[data-mode="night"] .driver-popover {
-  background-color: #1A1A1A;
-  color: #EEEEEE;
-  border-color: #222222;
-}
-
-[data-mode="night"] .driver-popover-title {
-  color: #EEEEEE;
-}
-
-[data-mode="night"] .driver-popover-description {
-  color: #AAAAAA;
-}
-
-[data-mode="night"] .driver-popover-progress-text {
-  color: #888888;
-}
-
-[data-mode="night"] .driver-popover-footer-btn {
-  background-color: #222222;
-  border-color: #333333;
-  color: #EEEEEE;
-}
-
-[data-mode="night"] .driver-popover-footer-btn.driver-popover-next-btn,
-[data-mode="night"] .driver-popover-footer-btn.driver-popover-done-btn {
-  background-color: #2E6F40;
-  border-color: #2E6F40;
-  color: #ffffff;
-}
-
-[data-mode="night"] .driver-popover-close-btn {
-  color: #888888;
-}
-
-/* Arrow color follows the popover background per side — see driver.js's own
-   driver-popover-arrow-side-* rules, which each leave exactly one border
-   side at its default color and zero out the other three. */
-[data-mode="night"] .driver-popover-arrow-side-left { border-left-color: #1A1A1A; }
-[data-mode="night"] .driver-popover-arrow-side-right { border-right-color: #1A1A1A; }
-[data-mode="night"] .driver-popover-arrow-side-top { border-top-color: #1A1A1A; }
-[data-mode="night"] .driver-popover-arrow-side-bottom { border-bottom-color: #1A1A1A; }
+/* The arrow takes the card's color on whichever side it points from. */
+.driver-popover-arrow-side-left { border-left-color: var(--surface); }
+.driver-popover-arrow-side-right { border-right-color: var(--surface); }
+.driver-popover-arrow-side-top { border-top-color: var(--surface); }
+.driver-popover-arrow-side-bottom { border-bottom-color: var(--surface); }

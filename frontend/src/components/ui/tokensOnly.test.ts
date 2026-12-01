@@ -22,6 +22,12 @@ const shellSources = import.meta.glob(
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
 
+// The first-visit and no-scans states (#121).
+const emptyStateSources = import.meta.glob(
+  ["../scans/WelcomePanel.tsx", "../scans/FirstScanPrompt.tsx", "../layout/EmptyState.tsx"],
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
+
 // The new-scan wizard (#119), with the dates fields the scan's Settings form shares.
 const wizardSources = import.meta.glob(
   [
@@ -158,5 +164,16 @@ describe("settings and admin", () => {
 
   it.each(Object.entries(settingsAdminSources))("%s has no emoji or symbol marks", (_file, src) => {
     expect(src).not.toMatch(/\p{Extended_Pictographic}|[✓✔✗]/u);
+  });
+});
+
+describe("first visit and no scans", () => {
+  it("finds every empty-state file", () => {
+    expect(Object.keys(emptyStateSources)).toHaveLength(3);
+  });
+
+  it.each(Object.entries(emptyStateSources))("%s has no dark: overrides, hex colors or emoji", (_file, src) => {
+    expectTokensOnly(src);
+    expect(src).not.toMatch(/\p{Extended_Pictographic}/u);
   });
 });
