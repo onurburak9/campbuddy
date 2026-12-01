@@ -9,7 +9,7 @@ export const HERO = {
   eyebrow: "watching recreation.gov · 24/7",
   title: ["Sold-out campsite?", "Not for long."],
   subtitle:
-    "CampBuddy watches Recreation.gov around the clock for cancellations, pings you the moment a site opens — and drops it straight into your cart so you can check out before anyone else.",
+    "CampBuddy watches Recreation.gov around the clock for cancellations, and pings you the moment a site opens, with a link straight to the booking page so you can grab it before anyone else.",
   primaryCta: "Start a free scan",
   secondaryCta: "See how it works",
   trust: ["Free during early access", "Email + Telegram alerts", "No credit card"],
@@ -48,17 +48,17 @@ export const STEPS = [
   },
   {
     badge: "tent",
-    title: "It’s already in your cart",
+    title: "Hold it in your cart (beta)",
     body:
-      "Here’s the part others skip: switch on auto-hold and we add the site to your Recreation.gov cart, holding it for 15 minutes. You just check out.",
+      "Switch on auto-hold and we’ll try to add the site to your Recreation.gov cart, which holds it for 15 minutes. It’s in beta and doesn’t always succeed yet — your alert goes out either way.",
   },
 ] as const;
 
 export const FEATURES = [
   {
     icon: "cart",
-    title: "Automatic cart holds",
-    body: "Alerts are good. A site already held in your cart is better — flip on auto-hold for any scan. Cancellations get rebooked in seconds — we move first.",
+    title: "Cart holds (beta)",
+    body: "Alerts are good. A site already held in your cart is better — flip on auto-hold and we’ll try to put it there for you. Still in beta while we make it reliable.",
   },
   {
     icon: "calendar",
@@ -96,9 +96,15 @@ export const ROADMAP: {
 }[] = [
   {
     status: "live",
-    title: "Watch, alert, hold",
+    title: "Watch and alert",
     body:
-      "Around-the-clock monitoring, instant alerts, and automatic cart holds on Recreation.gov. Running today.",
+      "Around-the-clock monitoring of Recreation.gov and instant email + Telegram alerts with a direct booking link. Running today.",
+  },
+  {
+    status: "building",
+    title: "Reliable cart holds",
+    body:
+      "Auto-hold adds an open site to your Recreation.gov cart for 15 minutes. You can switch it on today as a beta; Recreation.gov sometimes blocks the automated sign-in, and we’re working on making it dependable.",
   },
   {
     status: "building",
@@ -129,7 +135,7 @@ export const STATUS_LABEL: Record<RoadmapStatus, string> = {
 export const FAQ = [
   {
     q: "Does CampBuddy book the site for me?",
-    a: "Not quite — and that’s on purpose. We add the site to your Recreation.gov cart, which holds it for 15 minutes. You review it and pay on Recreation.gov yourself, so nothing is ever charged without you.",
+    a: "No — and that’s on purpose. With auto-hold (in beta) we try to add the site to your Recreation.gov cart, which holds it for 15 minutes; you review it and pay on Recreation.gov yourself, so nothing is ever charged without you. Holds don’t always succeed yet, so every alert also links straight to the site.",
   },
   {
     q: "Which campgrounds are supported?",
@@ -141,7 +147,7 @@ export const FAQ = [
   },
   {
     q: "Why do you need my Recreation.gov login?",
-    a: "Only to put sites into your cart. Your password is encrypted at rest and used for nothing else. If you’d rather not share it, you can still use CampBuddy for alerts only.",
+    a: "Only for auto-hold, to put sites into your cart. Your password is encrypted at rest and used for nothing else. If you’d rather not share it, you can still use CampBuddy for alerts only.",
   },
   {
     q: "What does it cost?",

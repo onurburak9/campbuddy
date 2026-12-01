@@ -53,6 +53,21 @@ Loki labels: `container, instance, job, service_name, stream`.
 Tip: narrow the time range — Loki queries scan by time, and campbuddy is
 low-volume, so `now-6h` or `now-24h` is usually enough.
 
+**Retention is ~15 days** (observed: a `now-30d` query returns nothing older).
+Anything earlier is only in `scan_runs` / `scan_results` in SQLite.
+
+**An empty result is not a clean bill of health.** Before concluding "no
+failures", check that scans are running at all. An idle scheduler logs only
+the `sync_jobs` heartbeat — exactly 2 lines every 30s, 5,760/day:
+
+```logql
+# Anything other than the heartbeat? (empty => no scan has run)
+{container="campbuddy-app-1"} != "sync_jobs"
+
+# On startup: 1 job = __sync_jobs__ only, i.e. zero active scans
+{container="campbuddy-app-1"} |= "Scheduler started with"
+```
+
 ## Cart-add outcomes
 
 `core/events.py` emits one logfmt line per cart-add attempt from
@@ -120,10 +135,11 @@ is not re-carted). `result=skipped reason=no_credentials` means the scan is
 configured but the account has no Recreation.gov login stored; check with
 `docker compose exec app python cli.py list-users` and look for `recgov=yes`.
 
-Expect some `reason=login_failed`: Recreation.gov's reCAPTCHA rejects a
-headed-browser sign-in intermittently. Occasional failures are normal; a
-sustained run of them means the login flow has broken again, which is what the
-alert above is for.
+Expect `reason=login_failed` from the production host: as of #79 the
+automated sign-in is **not reliably working there** (see
+[Current status](#current-status-additional-challenge-required) below). It
+works from a dev laptop, so a passing local test says nothing about
+production.
 
 ### Investigating login_failed
 
@@ -147,15 +163,36 @@ docker compose exec -T playwright python /app/login_diagnose.py \
 | `SUCCESS` | sign-in works from this host |
 | `PAGE_OK` | `--no-submit` run: page and fields fine, no login attempted |
 
-`SILENT_REJECTION` is the interesting one: the client gives up before calling
-the API, so nothing reaches Recreation.gov to reject. The dominant input is
-source-IP reputation — datacenter ranges score far worse than residential, so
-the same credentials and image can pass on a laptop and fail on a VPS. Compare
-`docker compose exec playwright curl -s https://api.ipify.org` between hosts
-before concluding it is the code.
+`SILENT_REJECTION`: the client gives up before calling the API, so nothing
+reaches Recreation.gov to reject — reCAPTCHA scored the browser too low to
+even submit. `AUTH_REJECTED`: the request reached Recreation.gov and came back
+4xx; the redacted response body is printed, and its `error` field says why.
 
-Use `--no-submit` to probe the page without a login attempt at all (safe to
-run repeatedly; no lockout risk).
+| Flag | Use |
+|------|-----|
+| `--no-submit` | probe the page without a login attempt (safe to repeat; no lockout risk) |
+| `--settle N` | seconds to watch after submit (default 60) |
+| `--as-macos [MAJOR]` | present as macOS Chrome via CDP (UA, client hints and `userAgentData` agree) |
+| `--channel chrome` | drive a real Google Chrome build instead of bundled Chromium; run `playwright install chrome` in the container first (amd64 only) |
+| `--profile DIR` | persistent profile, so cookies/localStorage survive between runs |
+
+#### Current status: "additional challenge required"
+
+On the production droplet the diagnostic reports `AUTH_REJECTED` with
+`400 {"error":"additional challenge required"}` from
+`POST /api/accounts/login/v2/`, intermittently. reCAPTCHA Enterprise still
+issues a token (its own 200 only means a token was minted, not that it scored
+well); this error is what Recreation.gov does with a low score.
+
+| Hypothesis | Status |
+|------------|--------|
+| Source IP / datacenter reputation | **Ruled out** (#78) — a real Chrome tunnelled through the droplet's own IP gets 200 |
+| Browser identity (UA, client hints) | **Ruled out** (#79) — `--as-macos` still gets 400 |
+| Bundled Chromium (SwiftShader under Xvfb) vs. real Google Chrome | **Untested** — `--channel chrome` |
+| Fresh, unrecognised device on every run | **Untested, weaker** — `--profile` (the passing real Chrome also had a fresh profile) |
+
+Update this table when a hypothesis is tested, and remove the section once
+production sign-in is fixed.
 
 ### Alerting
 
@@ -220,3 +257,26 @@ export GRAFANA_SERVICE_ACCOUNT_TOKEN=glsa_...
 Then start Claude Code from that shell and run `/mcp` to approve + verify the
 `grafana` server. `--disable-write` keeps it read-only; drop that flag only if
 you want Claude to build/edit dashboards.
+
+### Troubleshooting: every call returns 503
+
+Grafana Cloud's free tier **pauses the instance after a period of
+inactivity**. While paused, every API call — and therefore every MCP tool —
+fails with an empty-looking 503 (the MCP surfaces it as
+`getDataSources (status 503): {}`). Confirm with curl, which shows the body:
+
+```bash
+curl -s -H "Authorization: Bearer $GRAFANA_SERVICE_ACCOUNT_TOKEN" \
+  https://onurburak9.grafana.net/api/datasources
+# {"code":"Loading","message":"Click on the checkbox to continue loading your instance"}
+```
+
+Fix: open https://onurburak9.grafana.net in a browser, tick the checkbox, and
+wait for the instance to finish loading. No token or MCP
+change is needed — retry the query once the UI loads. This is a human
+verification gate; don't automate it.
+
+Pausing blocks querying, not ingestion: after a pause, daily line counts for
+`campbuddy-app-1` were continuous with no gap, so no logs are lost. A 401/403
+instead means the token is wrong or expired; an empty `GRAFANA_SERVICE_ACCOUNT_TOKEN` means Claude Code was launched from a
+shell that didn't export it.
