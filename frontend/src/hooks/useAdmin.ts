@@ -21,6 +21,30 @@ export function useAdminScanRuns(id: number, page: number, pageSize: number, out
   });
 }
 
+export function useAdminScanResults(id: number, enabled = true) {
+  return useQuery({ queryKey: queryKeys.adminScanResults(id), queryFn: () => admin.listScanResults(id), enabled });
+}
+
+export function useAdminScanAlerts(id: number, enabled = true) {
+  return useQuery({ queryKey: queryKeys.adminScanAlerts(id), queryFn: () => admin.listScanAlerts(id), enabled });
+}
+
+export function useAdminScanCartSummary(id: number, days: number, enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.adminScanCartSummary(id, days),
+    queryFn: () => admin.scanCartSummary(id, days),
+    enabled,
+  });
+}
+
+export function useAdminCartSummary(days: number) {
+  return useQuery({ queryKey: queryKeys.adminCartSummary(days), queryFn: () => admin.cartSummary(days) });
+}
+
+export function useAdminConfig() {
+  return useQuery({ queryKey: queryKeys.adminConfig, queryFn: admin.config, staleTime: Infinity });
+}
+
 export function useAdminPauseScan() {
   const qc = useQueryClient();
   return useMutation({

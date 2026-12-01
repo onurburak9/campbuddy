@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../contexts/AuthContext";
 import { IconSidebar } from "../layout/IconSidebar";
 import { MobileTopBar } from "../layout/MobileTopBar";
@@ -17,7 +17,14 @@ export function AdminPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState("users");
+  // The tab and the owner filter live in the URL (?tab=scans&owner=12), so a
+  // filtered view can be shared and survives a reload. Users is the default.
+  const [params, setParams] = useSearchParams();
+  const activeTab = params.get("tab") === "scans" ? "scans" : "users";
+  const ownerParam = Number(params.get("owner"));
+  const ownerId = activeTab === "scans" && Number.isInteger(ownerParam) && ownerParam > 0 ? ownerParam : null;
+  const show = (tab: string, owner: number | null = null) =>
+    setParams(tab === "users" ? {} : owner ? { tab, owner: String(owner) } : { tab }, { replace: true });
 
   if (user && !user.is_admin) return <Navigate to={DASHBOARD_PATH} replace />;
 
@@ -35,12 +42,14 @@ export function AdminPage() {
           <p className="font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">admin</p>
           <h1 className="mb-3.5 mt-1.5 text-[30px] font-[780] tracking-[-0.03em] text-ink">People and scans</h1>
           <div>
-            <Tabs label="Admin sections" tabs={TABS} active={activeTab} onChange={setActiveTab} />
+            <Tabs label="Admin sections" tabs={TABS} active={activeTab} onChange={(tab) => show(tab)} />
           </div>
-          {/* The table scrolls inside its panel on a phone, never the page. `relative`
-              keeps its sr-only header labels (absolutely placed) inside the scroll too. */}
-          <div className="relative mt-4 overflow-x-auto rounded-[18px] border border-line bg-surface">
-            {activeTab === "users" ? <AdminUsersTab /> : <AdminScansTab />}
+          <div className="mt-4">
+            {activeTab === "users" ? (
+              <AdminUsersTab onShowScans={(id) => show("scans", id)} />
+            ) : (
+              <AdminScansTab ownerId={ownerId} onFilterOwner={(id) => show("scans", id)} onClearOwner={() => show("scans")} />
+            )}
           </div>
         </main>
       </div>

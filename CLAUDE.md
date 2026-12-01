@@ -97,6 +97,9 @@ main.py         — scheduler entry point
 | `GITHUB_TOKEN` | no | Fine-grained PAT (Issues: read/write on this repo) for the feedback widget; falls back to email if unset or the API call fails |
 | `GITHUB_FEEDBACK_REPO` | no | Repo feedback issues are created in (default: onurburak9/campbuddy) |
 | `FEEDBACK_NOTIFY_EMAIL` | no | Fallback recipient for feedback if GitHub issue creation fails (default: SMTP_USER) |
+| `GRAFANA_URL` | no | Grafana base URL for the admin page's "Logs in Grafana" links; empty hides them |
+| `GRAFANA_LOGS_DATASOURCE_UID` | no | Loki datasource uid for those links (default: grafanacloud-logs) |
+| `GRAFANA_LOGS_CONTAINER` | no | Container whose logs the links open (default: campbuddy-app-1, the scheduler) |
 
 ## Agent rules
 

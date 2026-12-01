@@ -4,15 +4,20 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session
 from api.deps import get_db_dep, get_current_admin
 from api.schemas import (
+    AdminCartSummaryResponse,
+    AdminConfigResponse,
     AdminUserResponse,
     AdminScanResponse,
     AdminScanDetailResponse,
     ScanResponse,
+    ScanResultResponse,
     ScanRunResponse,
 )
+from config.settings import get_settings
 from core.services import users as users_svc
 from core.services import scans as scans_svc
 from core.services import history as history_svc
+from core.services import admin_insights as insights_svc
 from db.models import ScanOutcome
 
 router = APIRouter(dependencies=[Depends(get_current_admin)])
@@ -34,8 +39,20 @@ def list_users(db: Session = Depends(get_db_dep)):
     ]
 
 
+@router.get("/config", response_model=AdminConfigResponse)
+def get_config():
+    settings = get_settings()
+    return AdminConfigResponse(
+        grafana_url=settings.grafana_url.rstrip("/") or None,
+        grafana_logs_datasource_uid=settings.grafana_logs_datasource_uid,
+        grafana_logs_container=settings.grafana_logs_container,
+    )
+
+
 @router.get("/scans", response_model=List[AdminScanResponse])
-def list_scans(db: Session = Depends(get_db_dep)):
+def list_scans(owner_id: Optional[int] = Query(default=None), db: Session = Depends(get_db_dep)):
+    scans = scans_svc.list_all_scans(db, owner_id=owner_id)
+    health = insights_svc.scan_health(db, scans)
     return [
         AdminScanResponse(
             id=s.id,
@@ -45,10 +62,20 @@ def list_scans(db: Session = Depends(get_db_dep)):
             name=s.name,
             status=s.status,
             polling_interval=s.polling_interval,
+            auto_book=s.auto_book,
             created_at=s.created_at,
+            last_run_at=health[s.id].last_run_at,
+            next_run_at=health[s.id].next_run_at,
+            checks_ok_24h=health[s.id].checks_ok_24h,
+            failing=health[s.id].failing,
         )
-        for s in scans_svc.list_all_scans(db)
+        for s in scans
     ]
+
+
+@router.get("/cart-summary", response_model=AdminCartSummaryResponse)
+def cart_summary(days: int = Query(default=1, ge=1, le=90), db: Session = Depends(get_db_dep)):
+    return insights_svc.cart_summary(db, days)
 
 
 @router.get("/scans/{scan_id}", response_model=AdminScanDetailResponse)
@@ -70,6 +97,31 @@ def list_scan_runs(
         db, scan_id, page=page, page_size=page_size,
         outcome=outcome, started_after=started_after, admin=True,
     )
+
+
+@router.get("/scans/{scan_id}/results", response_model=List[ScanResultResponse])
+def list_scan_results(
+    scan_id: int,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db_dep),
+):
+    return history_svc.list_results(db, scan_id, page=page, page_size=page_size, admin=True)
+
+
+@router.get("/scans/{scan_id}/alerts", response_model=List[ScanResultResponse])
+def list_scan_alerts(
+    scan_id: int,
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db_dep),
+):
+    return insights_svc.list_alerts(db, scan_id, page=page, page_size=page_size)
+
+
+@router.get("/scans/{scan_id}/cart-summary", response_model=AdminCartSummaryResponse)
+def scan_cart_summary(scan_id: int, days: int = Query(default=7, ge=1, le=90), db: Session = Depends(get_db_dep)):
+    return insights_svc.cart_summary(db, days, scan_id=scan_id)
 
 
 @router.post("/scans/{scan_id}/pause", response_model=ScanResponse)

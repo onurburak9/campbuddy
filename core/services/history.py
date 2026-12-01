@@ -9,6 +9,18 @@ def _now():
     return datetime.now(timezone.utc)
 
 
+def next_check_at(scan, last_started: Optional[datetime], now: Optional[datetime] = None) -> Optional[datetime]:
+    """When the scheduler checks next: never for an idle scan, at once for a new one."""
+    if scan.status != ScanStatus.active:
+        return None
+    now = now or _now()
+    if last_started is None:
+        return now
+    if last_started.tzinfo is None:
+        last_started = last_started.replace(tzinfo=timezone.utc)
+    return max(now, last_started + timedelta(seconds=scan.polling_interval))
+
+
 def _filtered_runs_query(db, scan_id: int, outcome=None, started_after=None):
     q = db.query(ScanRun).filter(ScanRun.scan_id == scan_id)
     if outcome is not None:
@@ -54,8 +66,10 @@ def list_run_results(db, scan_id: int, run_id: int, user_id: int) -> list:
     )
 
 
-def list_results(db, scan_id: int, user_id: int, page: int = 1, page_size: int = 20) -> list:
-    get_scan(db, scan_id, user_id)
+def list_results(
+    db, scan_id: int, user_id: Optional[int] = None, page: int = 1, page_size: int = 20, *, admin: bool = False,
+) -> list:
+    get_scan(db, scan_id, user_id, admin=admin)
     return (
         db.query(ScanResult)
         .filter(ScanResult.scan_id == scan_id)
@@ -92,13 +106,7 @@ def stats(db, scan_id: int, user_id: int) -> dict:
         hit_rate = round(hits / total_runs * 100)
 
     latest_run = max(runs, key=lambda r: r.started_at, default=None)
-    if scan.status != ScanStatus.active:
-        next_run_at = None
-    elif latest_run is None:
-        next_run_at = _now()
-    else:
-        candidate = latest_run.started_at + timedelta(seconds=scan.polling_interval)
-        next_run_at = max(_now(), candidate)
+    next_run_at = next_check_at(scan, latest_run.started_at if latest_run else None)
 
     finished_runs = [r for r in runs if r.finished_at is not None]
     last_finished_run = max(finished_runs, key=lambda r: r.started_at, default=None)

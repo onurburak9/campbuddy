@@ -132,11 +132,12 @@ def resume_scan(db, scan_id: int, user_id: Optional[int] = None, *, admin: bool 
     return scan
 
 
-def list_all_scans(db) -> list:
-    return (
+def list_all_scans(db, owner_id: Optional[int] = None) -> list:
+    query = (
         db.query(Scan)
-        .options(joinedload(Scan.user))
+        .options(joinedload(Scan.user), undefer(Scan.last_run_at))
         .filter(Scan.deleted_at.is_(None))
-        .order_by(Scan.created_at.desc())
-        .all()
     )
+    if owner_id is not None:
+        query = query.filter(Scan.user_id == owner_id)
+    return query.order_by(Scan.created_at.desc()).all()

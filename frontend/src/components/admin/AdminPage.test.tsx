@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, Routes, Route } from "react-router-dom";
+import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { http, HttpResponse } from "msw";
 import { server } from "../../test/server";
@@ -61,5 +61,48 @@ describe("AdminPage", () => {
     );
     expect(screen.getByText("home")).toBeInTheDocument();
     mockUser.mockReturnValue({ email: "admin@e.com", is_admin: true });
+  });
+});
+
+describe("AdminPage, finding one user's scans", () => {
+  const USERS = [{ id: 2, email: "mae@e.com", is_admin: false, scan_limit: 5, scans_used: 1, has_telegram: false, created_at: "2026-01-01T00:00:00Z" }];
+  const scan = (id: number, user_id: number, name: string) => ({
+    id, user_id, user_email: user_id === 2 ? "mae@e.com" : "jo@e.com", provider: "RecreationDotGov", name, status: "active",
+    polling_interval: 300, auto_book: false, created_at: "2026-01-01T00:00:00Z", last_run_at: null, next_run_at: null, checks_ok_24h: null, failing: false,
+  });
+  function Where() {
+    const { search } = useLocation();
+    return <div data-testid="where">{search}</div>;
+  }
+  function renderAt(url: string) {
+    server.use(
+      http.get("/api/v1/admin/users", () => HttpResponse.json(USERS)),
+      http.get("/api/v1/admin/scans", () => HttpResponse.json([scan(1, 2, "Mae's trip"), scan(2, 3, "Jo's trip")])),
+    );
+    const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    return render(
+      <QueryClientProvider client={qc}>
+        <MemoryRouter initialEntries={[url]}><AdminPage /><Where /></MemoryRouter>
+      </QueryClientProvider>,
+    );
+  }
+
+  it("goes from a user's id to their scans, with the filter in the URL", async () => {
+    renderAt("/admin");
+    await userEvent.click(await screen.findByRole("button", { name: "Show scans for user #2" }));
+    expect(screen.getByTestId("where")).toHaveTextContent("?tab=scans&owner=2");
+    expect(screen.getByRole("tab", { name: "Scans" })).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByText("Mae's trip")).toBeInTheDocument();
+    expect(screen.queryByText("Jo's trip")).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Clear the filter for user #2" }));
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\?tab=scans$/);
+    expect(screen.getByText("Jo's trip")).toBeInTheDocument();
+  });
+
+  it("opens straight on a filtered list from a shared link", async () => {
+    renderAt("/admin?tab=scans&owner=3");
+    expect(await screen.findByText("Jo's trip")).toBeInTheDocument();
+    expect(within(screen.getByRole("table")).queryByText("Mae's trip")).not.toBeInTheDocument();
   });
 });

@@ -25,6 +25,10 @@ class Settings(BaseSettings):
     github_token: str = ""
     github_feedback_repo: str = "onurburak9/campbuddy"
     feedback_notify_email: str = ""
+    # Admin "Logs in Grafana" links. Empty hides them.
+    grafana_url: str = ""
+    grafana_logs_datasource_uid: str = "grafanacloud-logs"
+    grafana_logs_container: str = "campbuddy-app-1"
 
     class Config:
         env_file = ".env"
