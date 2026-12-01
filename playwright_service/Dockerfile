@@ -7,6 +7,13 @@ COPY playwright_service/requirements.txt .
 # This base image ships the browsers but not the Python bindings, and marks the
 # system interpreter as externally managed.
 RUN pip install --no-cache-dir --break-system-packages -r requirements.txt
+# The sidecar drives real Google Chrome (PLAYWRIGHT_CHANNEL defaults to chrome),
+# which has no linux/arm64 build. On arm64 (e.g. building on Apple Silicon) it
+# is skipped and browser.py falls back to the base image's bundled Chromium.
+ARG TARGETARCH
+RUN if [ "$TARGETARCH" = "amd64" ]; then \
+        patchright install --with-deps chrome && rm -rf /var/lib/apt/lists/*; \
+    fi
 COPY playwright_service/ ./playwright_service/
 RUN chmod +x ./playwright_service/entrypoint.sh
 ENV DISPLAY=:99
