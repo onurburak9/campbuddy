@@ -162,6 +162,61 @@ def test_horse_combined_with_native_equipment_type(mocker):
     assert result == [horse_site]
 
 
+@pytest.mark.parametrize("use_type", ["Day", "day", "DAY"])
+def test_day_use_sites_dropped(mocker, use_type):
+    # Recreation.gov lists picnic areas (e.g. Pinecrest Day Use Area, 118995) as
+    # reservable Campgrounds; their sites report type_of_use "Day" and camply
+    # returns them as available like any other site.
+    day_site = MagicMock(campsite_use_type=use_type)
+    overnight_site = MagicMock(campsite_use_type="Overnight")
+    mock_search = MagicMock()
+    mock_search.get_matching_campsites.return_value = [day_site, overnight_site]
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    result = check_availability(make_scan())
+
+    assert result == [overnight_site]
+
+
+def test_sites_missing_use_type_kept(mocker):
+    unknown_site = MagicMock(campsite_use_type=None)
+    mock_search = MagicMock()
+    mock_search.get_matching_campsites.return_value = [unknown_site]
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    result = check_availability(make_scan())
+
+    assert result == [unknown_site]
+
+
+def test_day_use_filter_applies_with_horse_filter(mocker):
+    horse = [SimpleNamespace(equipment_name="Horse", max_length=0.0)]
+    day_horse_site = MagicMock(campsite_use_type="Day", permitted_equipment=horse)
+    overnight_horse_site = MagicMock(campsite_use_type="Overnight", permitted_equipment=horse)
+    mock_search = MagicMock()
+    mock_search.get_matching_campsites.return_value = [day_horse_site, overnight_horse_site]
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    result = check_availability(make_scan(equipment_types=["horse"]))
+
+    assert result == [overnight_horse_site]
+
+
+def test_dropped_day_use_sites_logged(mocker, caplog):
+    mock_search = MagicMock()
+    mock_search.get_matching_campsites.return_value = [
+        MagicMock(campsite_use_type="Day"),
+        MagicMock(campsite_use_type="Day"),
+        MagicMock(campsite_use_type="Overnight"),
+    ]
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    with caplog.at_level("INFO", logger="core.availability"):
+        check_availability(make_scan())
+
+    assert "dropped 2 day-use site(s)" in caplog.text
+
+
 def test_unsupported_provider_raises():
     with pytest.raises(ValueError, match="Unsupported provider"):
         check_availability(make_scan(provider="UnknownProvider"))
