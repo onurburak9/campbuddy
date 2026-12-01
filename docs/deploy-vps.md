@@ -140,7 +140,10 @@ docker compose logs --tail=20 app
 
 ## What Happens During a Deploy
 
-The `deploy` job opens SSH as `deploy` and writes two lines to stdin: the commit
+The `deploy` job first checks that its commit is still the head of `main`. If a
+newer commit has landed, it skips the deploy with a notice. The newer commit's
+own run deploys that change too. Otherwise it opens SSH as `deploy` and writes
+two lines to stdin: the commit
 SHA plus GitHub user, then the job's short-lived `GITHUB_TOKEN`. The forced
 command runs `sudo /usr/local/sbin/campbuddy-deploy`
 ([source](../deploy/campbuddy-deploy.sh)), which:
@@ -155,7 +158,14 @@ command runs `sudo /usr/local/sbin/campbuddy-deploy`
 5. `docker image prune -f`, and logs the result to syslog (`journalctl -t campbuddy-deploy`).
 
 `concurrency: deploy-production` in CI plus the script's lock keep deploys from
-overlapping.
+overlapping. They don't keep deploys in order: a slower run for an older commit
+can still reach `deploy` after a newer one has gone live. The head-of-`main`
+check covers that, so an older commit never replaces a newer one.
+
+The catch: only the newest commit on `main` deploys. If its run fails, nothing
+deploys until a fix lands, even when the commit before it was green. Re-running
+the latest run still deploys. Re-running an older run skips, so roll back by
+hand as in [Rollback](#rollback).
 
 ### Updating the deploy script
 

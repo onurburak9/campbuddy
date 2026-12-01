@@ -128,11 +128,32 @@ jobs:
       contents: read
       packages: read
     # Never run two deploys at once; a newer push waits for the current one.
+    # The group alone doesn't keep them in order, so the first step also skips
+    # any deploy whose commit is no longer the head of main.
     concurrency:
       group: deploy-production
       cancel-in-progress: false
     steps:
+      - name: Check this is still the newest commit on main
+        # A slower run for an older commit can reach this job after a newer
+        # commit has deployed, and would put the older code live (on 2026-12-01
+        # #124 deployed over #125). If main has moved on, the newer commit's own
+        # run deploys this change too, so stand down. The steps below run only
+        # on an explicit latest=true.
+        id: newest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          head=$(gh api "repos/${REPO}/git/ref/heads/main" --jq .object.sha)
+          if [ "$head" = "$GITHUB_SHA" ]; then
+            echo "latest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not deploying ${GITHUB_SHA}: main is now at ${head}, and that commit's run deploys this change too."
+          fi
+
       - name: Configure SSH
+        if: steps.newest.outputs.latest == 'true'
         # Plain OpenSSH with a pinned known_hosts (no third-party action holding
         # the deploy key, and the host key is verified rather than trusted blindly).
         env:
@@ -145,6 +166,7 @@ jobs:
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
       - name: Deploy to VPS over SSH
+        if: steps.newest.outputs.latest == 'true'
         # On the VPS this key is locked to one forced command (sudo
         # /usr/local/sbin/campbuddy-deploy, source in deploy/campbuddy-deploy.sh).
         # All this step can do is hand it the commit SHA and a short-lived token;
