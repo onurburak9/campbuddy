@@ -50,10 +50,10 @@ function useRangeSelection(w: SearchWindow, onChange: (patch: Partial<SearchWind
 
 const cellBase = "flex h-8 w-8 items-center justify-center rounded-full text-sm transition-colors";
 const cellByState: Record<CellState, string> = {
-  start: "bg-forest-600 text-white",
-  end: "bg-forest-600 text-white",
-  "in-range": "bg-forest-100 text-forest-800 rounded-none dark:bg-forest-800/40 dark:text-forest-100",
-  none: "text-stone-700 hover:bg-sand-100 dark:text-[#DDD] dark:hover:bg-[#222]",
+  start: "bg-on-bg font-semibold text-on-fg",
+  end: "bg-on-bg font-semibold text-on-fg",
+  "in-range": "rounded-none bg-good-bg text-good",
+  none: "text-ink hover:bg-raised",
 };
 
 function MonthGrid({
@@ -71,12 +71,12 @@ function MonthGrid({
   const today = startOfDay(new Date());
   return (
     <div className="w-64">
-      <p className="mb-2 text-center text-sm font-medium text-stone-700 dark:text-[#EEE]">
+      <p className="mb-2 text-center text-sm font-semibold text-ink">
         {monthLabel(base)}
       </p>
       <div className="grid grid-cols-7 gap-y-1 text-center">
         {WEEKDAY_LABELS.map((d) => (
-          <span key={d} className="text-xs text-stone-400 dark:text-[#666]">
+          <span key={d} className="font-code text-[11px] text-faint">
             {d}
           </span>
         ))}
@@ -97,7 +97,7 @@ function MonthGrid({
               className={cn(
                 cellBase,
                 disabled ? "invisible" : cellByState[cellState(iso)],
-                isSameDay(date, today) && cellState(iso) === "none" && "border border-forest-400",
+                isSameDay(date, today) && cellState(iso) === "none" && "border border-line-strong",
               )}
             >
               {date.getDate()}
@@ -137,26 +137,26 @@ export function WindowRangePicker({
         data-start-date={w.start_date}
         data-end-date={w.end_date}
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between rounded-md border border-sand-200 bg-white px-3 py-2 text-left text-sm dark:border-[#222] dark:bg-[#1A1A1A]"
+        className="flex w-full items-center justify-between rounded-xl border-[1.5px] border-line-strong bg-raised px-3.5 py-2.5 text-left text-sm transition-colors hover:border-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
       >
-        <span className="text-stone-900 dark:text-[#EEE]">
+        <span className="text-ink">
           {w.start_date ? shortLabel(w.start_date) : "Search from"}
           {"  →  "}
           {w.end_date ? shortLabel(w.end_date) : "Search until"}
         </span>
         {nights !== null && (
-          <span className="text-xs text-stone-500 dark:text-[#888]">
+          <span className="font-code text-xs text-soft">
             {nights} night{nights === 1 ? "" : "s"}
           </span>
         )}
       </button>
       {isFirst && (
-        <p className="mt-1 text-xs text-stone-400 dark:text-[#666]">
+        <p className="mt-1 text-[12.5px] leading-snug text-soft">
           Click a start day, then an end day. The end day is checkout — the last night searched is the day before it.
         </p>
       )}
       {open && (
-        <div className="absolute z-20 mt-2 rounded-lg border border-sand-200 bg-white p-4 shadow-xl dark:border-[#222] dark:bg-[#161616]">
+        <div className="absolute z-20 mt-2 rounded-[18px] border border-line bg-surface p-4 text-ink shadow-xl">
           <div className="mb-2 flex items-center justify-between">
             <Button type="button" variant="ghost" size="sm" aria-label="Previous month" onClick={() => setBase((b) => addMonths(b, -1))}>
               ←

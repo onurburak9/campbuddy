@@ -292,10 +292,10 @@ describe("DatesFiltersFields — equipment types", () => {
     const horseButton = screen.getByRole("button", { name: "Horse camping" });
 
     await user.click(horseButton);
-    expect(horseButton).toHaveClass("bg-forest-600");
+    expect(horseButton).toHaveAttribute("aria-pressed", "true");
 
     await user.click(horseButton);
-    expect(horseButton).not.toHaveClass("bg-forest-600");
+    expect(horseButton).toHaveAttribute("aria-pressed", "false");
   });
 
   it("supports selecting more than one equipment type independently", async () => {
@@ -305,8 +305,8 @@ describe("DatesFiltersFields — equipment types", () => {
     await user.click(screen.getByRole("button", { name: "Tent" }));
     await user.click(screen.getByRole("button", { name: "RV" }));
 
-    expect(screen.getByRole("button", { name: "Tent" })).toHaveClass("bg-forest-600");
-    expect(screen.getByRole("button", { name: "RV" })).toHaveClass("bg-forest-600");
-    expect(screen.getByRole("button", { name: "Trailer" })).not.toHaveClass("bg-forest-600");
+    expect(screen.getByRole("button", { name: "Tent" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "RV" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Trailer" })).toHaveAttribute("aria-pressed", "false");
   });
 });

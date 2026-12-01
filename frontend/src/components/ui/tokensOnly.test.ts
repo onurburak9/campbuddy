@@ -22,6 +22,17 @@ const shellSources = import.meta.glob(
   { query: "?raw", import: "default", eager: true },
 ) as Record<string, string>;
 
+// The new-scan wizard (#119), with the dates fields the scan's Settings form shares.
+const wizardSources = import.meta.glob(
+  [
+    "../wizard/ScanWizardPanel.tsx",
+    "../wizard/VerticalStepIndicator.tsx",
+    "../scans/DatesFiltersFields.tsx",
+    "../scans/WindowRangePicker.tsx",
+  ],
+  { query: "?raw", import: "default", eager: true },
+) as Record<string, string>;
+
 // And the scan page (#118): header, the four tabs, and the form they share with the wizard.
 const scanPageSources = import.meta.glob(
   [
@@ -106,6 +117,16 @@ describe("scan page", () => {
   });
 
   it.each(Object.entries(scanPageSources))("%s has no dark: overrides or hex colors", (_file, src) => {
+    expectTokensOnly(src);
+  });
+});
+
+describe("new-scan wizard", () => {
+  it("finds every wizard file", () => {
+    expect(Object.keys(wizardSources)).toHaveLength(4);
+  });
+
+  it.each(Object.entries(wizardSources))("%s has no dark: overrides or hex colors", (_file, src) => {
     expectTokensOnly(src);
   });
 });

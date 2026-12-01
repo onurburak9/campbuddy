@@ -138,7 +138,7 @@ export async function openWizard(page: Page) {
 export async function completeProviderStep(page: Page) {
   await page.getByLabel("Add by ID").first().fill(String(YOSEMITE.id));
   await page.getByRole("button", { name: "Add", exact: true }).first().click();
-  await page.getByRole("button", { name: "Next →" }).click();
+  await page.getByRole("button", { name: /^Next:/ }).click();
 }
 
 /** Opens the nth search-window row's range-picker popover. */
