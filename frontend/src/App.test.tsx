@@ -1,5 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { HERO, SIGNED_IN_CTA } from "./components/landing/content";
 import { LANDING_HEADLINE, mainNav, mockSession, renderApp } from "./test/publicPages";
 
 vi.mock("./components/layout/DashboardLayout", () => ({ DashboardLayout: () => <div>dashboard</div> }));
@@ -21,6 +23,37 @@ describe("/ is the landing page for everyone", () => {
     expect(await mainNav().findByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/dashboard");
     expect(screen.getByRole("heading", { level: 1, name: LANDING_HEADLINE })).toBeInTheDocument();
     expect(screen.queryByText("dashboard")).toBeNull();
+  });
+
+  it("signed in, the orange buttons open the dashboard instead of signing up", async () => {
+    mockSession(true);
+    renderApp("/");
+    const ctas = await screen.findAllByRole("link", { name: SIGNED_IN_CTA });
+    expect(ctas).toHaveLength(2);
+    ctas.forEach((a) => expect(a).toHaveAttribute("href", "/dashboard"));
+    expect(screen.queryByRole("link", { name: HERO.primaryCta })).toBeNull();
+    expect(document.querySelector('a[href="/register"]')).toBeNull();
+
+    await userEvent.click(ctas[0]);
+    expect(await screen.findByText("dashboard")).toBeInTheDocument();
+  });
+
+  it("signed out, the orange buttons sign up", async () => {
+    mockSession(false);
+    renderApp("/");
+    await mainNav().findByRole("link", { name: "Log in" });
+    const ctas = screen.getAllByRole("link", { name: HERO.primaryCta });
+    expect(ctas).toHaveLength(2);
+    ctas.forEach((a) => expect(a).toHaveAttribute("href", "/register"));
+    expect(screen.queryByRole("link", { name: SIGNED_IN_CTA })).toBeNull();
+  });
+
+  it("while the session check is out, the orange buttons keep their place but stay hidden", () => {
+    mockSession(true);
+    const { container } = renderApp("/");
+    const hidden = container.querySelectorAll(".lp-btn-primary");
+    expect(hidden).toHaveLength(2);
+    hidden.forEach((a) => expect(a).toHaveClass("invisible"));
   });
 });
 
