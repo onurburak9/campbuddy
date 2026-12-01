@@ -3,6 +3,7 @@ import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
 import { Toggle } from "../ui/Toggle";
 import { Button } from "../ui/Button";
+import { ChoiceChip } from "../ui/ChoiceChip";
 import { WindowRangePicker } from "./WindowRangePicker";
 import type { ScanFormState, Setter } from "./useScanFormState";
 import type { EquipmentType, SearchWindow } from "../../types";
@@ -28,8 +29,23 @@ export function windowNights(w: SearchWindow): number | null {
   return diffDays > 0 ? diffDays : null;
 }
 
-function DateTemplateRow({ set }: { set: Setter }) {
-  const months = useMemo(() => upcomingMonths(new Date()), []);
+/** The template a quick pick produced, if the dates still match it exactly. */
+function matches(result: DateTemplateResult, state: ScanFormState): boolean {
+  const days = (d: number[]) => [...d].sort().join(",");
+  return (
+    result.nights === state.nights &&
+    result.weekendsOnly === state.weekendsOnly &&
+    days(result.daysOfWeek) === days(state.daysOfWeek) &&
+    result.windows.length === state.windows.length &&
+    result.windows.every(
+      (w, i) => w.start_date === state.windows[i].start_date && w.end_date === state.windows[i].end_date,
+    )
+  );
+}
+
+function DateTemplateRow({ state, set }: { state: ScanFormState; set: Setter }) {
+  const now = useMemo(() => new Date(), []);
+  const months = useMemo(() => upcomingMonths(now), [now]);
   const [monthKey, setMonthKey] = useState(months[0].key);
   const month = months.find((m) => m.key === monthKey) ?? months[0];
 
@@ -41,35 +57,25 @@ function DateTemplateRow({ set }: { set: Setter }) {
     set("weekendsOnly", result.weekendsOnly);
     set("daysOfWeek", result.daysOfWeek);
   };
+  const chip = (label: string, result: DateTemplateResult) => (
+    <ChoiceChip key={label} selected={matches(result, state)} onClick={() => apply(result)}>
+      {label}
+    </ChoiceChip>
+  );
 
   return (
-    <div data-tour="quick-picks" className="space-y-2 rounded-md bg-sand-100/60 p-3 dark:bg-[#161616]">
-      <span className="block text-xs text-stone-500 dark:text-[#888]">Quick picks</span>
-      <div className="flex flex-wrap items-end gap-1.5">
-        <Button type="button" variant="secondary" size="sm"
-          onClick={() => apply(nextWeekend(new Date()))}>
-          Next weekend
-        </Button>
-        <Button type="button" variant="secondary" size="sm"
-          onClick={() => apply(nextTwoWeekends(new Date()))}>
-          Next 2 weekends
-        </Button>
+    <div data-tour="quick-picks" className="space-y-2.5">
+      <span className="block text-[13px] font-[650] text-ink">Quick picks</span>
+      <div className="flex flex-wrap gap-2">
+        {chip("Next weekend", nextWeekend(now))}
+        {chip("Next 2 weekends", nextTwoWeekends(now))}
       </div>
-      <div className="flex flex-wrap items-end gap-1.5">
+      <div className="flex flex-wrap items-end gap-2">
         <Select label="Month" className="w-auto" value={monthKey} onChange={setMonthKey}
           options={months.map((m) => ({ value: m.key, label: m.label }))} />
-        <Button type="button" variant="secondary" size="sm"
-          onClick={() => apply(wholeMonth(monthKey, new Date()))}>
-          All of {month.name}
-        </Button>
-        <Button type="button" variant="secondary" size="sm"
-          onClick={() => apply(weekendsInMonth(monthKey, new Date()))}>
-          Weekends in {month.name}
-        </Button>
-        <Button type="button" variant="secondary" size="sm"
-          onClick={() => apply(anyWeekendNightInMonth(monthKey, new Date()))}>
-          Any Fri/Sat night in {month.name}
-        </Button>
+        {chip(`All of ${month.name}`, wholeMonth(monthKey, now))}
+        {chip(`Weekends in ${month.name}`, weekendsInMonth(monthKey, now))}
+        {chip(`Any Fri/Sat night in ${month.name}`, anyWeekendNightInMonth(monthKey, now))}
       </div>
     </div>
   );
@@ -110,21 +116,10 @@ export function DatesFiltersFields({ state, set }: { state: ScanFormState; set: 
   );
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      <DateTemplateRow state={state} set={set} />
       <div className="space-y-2">
-        <span className="block text-sm text-stone-600 dark:text-[#888]">Search windows</span>
-        <DateTemplateRow set={set} />
-        <p
-          data-testid="search-summary"
-          data-tour="search-summary"
-          className={
-            summary
-              ? "text-sm font-medium text-forest-700 dark:text-forest-400"
-              : "text-sm text-stone-400 dark:text-[#666]"
-          }
-        >
-          {summary ?? "Pick a quick pick above, or add a window below, to see what you'll be searching."}
-        </p>
+        <span className="block text-[13px] font-[650] text-ink">Search windows</span>
         {state.windows.map((w, i) => (
           <WindowRangePicker
             key={i}
@@ -136,73 +131,69 @@ export function DatesFiltersFields({ state, set }: { state: ScanFormState; set: 
             onRemove={() => removeWindow(i)}
           />
         ))}
-        <Button type="button" variant="secondary" size="sm" onClick={addWindow}>
+        <Button type="button" variant="chip" size="sm" onClick={addWindow}>
           + Add window
         </Button>
       </div>
-      <div data-tour="nights-field">
-      <Input
-        label="Consecutive nights"
-        hint="How long a stay to look for, exactly - 2 will not match a single free night. Quick picks overwrite this."
-        type="number"
-        min={1}
-        value={state.nights === 0 ? "" : state.nights}
-        onChange={(e) => {
-          const raw = e.target.value;
-          if (raw === "") { set("nights", 0); return; }
-          const parsed = Number(raw);
-          if (Number.isNaN(parsed)) return;
-          set("nights", Math.max(1, parsed));
-        }}
-        onBlur={() => { if (state.nights === 0) set("nights", 1); }}
-      />
+      <div className="grid gap-x-3.5 gap-y-5 sm:grid-cols-2">
+        <div data-tour="nights-field">
+          <Input
+            label="Consecutive nights"
+            hint="How long a stay to look for, exactly: 2 won't match a single free night. Quick picks overwrite this."
+            type="number"
+            min={1}
+            value={state.nights === 0 ? "" : state.nights}
+            onChange={(e) => {
+              const raw = e.target.value;
+              if (raw === "") { set("nights", 0); return; }
+              const parsed = Number(raw);
+              if (Number.isNaN(parsed)) return;
+              set("nights", Math.max(1, parsed));
+            }}
+            onBlur={() => { if (state.nights === 0) set("nights", 1); }}
+          />
+        </div>
+        <div>
+          <span className="mb-1.5 block text-[13px] font-[650] text-ink">Gear</span>
+          <div role="group" aria-label="Gear" className="flex flex-wrap gap-1.5">
+            {EQUIPMENT_TYPE_OPTIONS.map((opt) => (
+              <ChoiceChip
+                key={opt.value}
+                selected={state.equipmentTypes.includes(opt.value)}
+                onClick={() => toggleEquipmentType(opt.value)}
+              >
+                {opt.label}
+              </ChoiceChip>
+            ))}
+          </div>
+          <p className="mt-1.5 text-[12.5px] text-soft">Pick none to match any gear.</p>
+        </div>
       </div>
       {nightsExceedWindow && (
-        <p className="text-sm text-[#DC2626]">
+        <p className="text-sm text-warn">
           Consecutive nights ({state.nights}) can't be longer than the shortest search window ({shortestWindowNights} night{shortestWindowNights === 1 ? "" : "s"}).
         </p>
       )}
       <div>
-        <span className="mb-1 block text-sm text-stone-600 dark:text-[#888]">Days of week</span>
-        <div className="flex flex-wrap gap-1.5">
+        <span className="mb-1.5 block text-[13px] font-[650] text-ink">Days of week</span>
+        <div role="group" aria-label="Days of week" className="flex flex-wrap gap-1.5">
           {DAYS.map((d) => (
-            <button
-              key={d.i}
-              type="button"
-              onClick={() => toggleDay(d.i)}
-              className={`rounded-full px-3 py-1 text-sm ${
-                state.daysOfWeek.includes(d.i)
-                  ? "bg-forest-600 text-white"
-                  : "bg-sand-100 text-stone-600 dark:bg-[#222] dark:text-[#AAA]"
-              }`}
-            >
+            <ChoiceChip key={d.i} selected={state.daysOfWeek.includes(d.i)} onClick={() => toggleDay(d.i)}>
               {d.label}
-            </button>
+            </ChoiceChip>
           ))}
         </div>
       </div>
       <Toggle label="Weekends only" checked={state.weekendsOnly}
         onChange={(v) => set("weekendsOnly", v)} />
-      <div>
-        <span className="mb-1 block text-sm text-stone-600 dark:text-[#888]">Equipment</span>
-        <div className="flex flex-wrap gap-1.5">
-          {EQUIPMENT_TYPE_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => toggleEquipmentType(opt.value)}
-              className={`rounded-full px-3 py-1 text-sm ${
-                state.equipmentTypes.includes(opt.value)
-                  ? "bg-forest-600 text-white"
-                  : "bg-sand-100 text-stone-600 dark:bg-[#222] dark:text-[#AAA]"
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
-        <p className="mt-1 text-xs text-stone-400 dark:text-[#666]">
-          Leave empty to match any equipment type.
+      <div className="rounded-2xl border border-line bg-surface px-4 py-3.5">
+        <p className="font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">what we'll search</p>
+        <p
+          data-testid="search-summary"
+          data-tour="search-summary"
+          className={summary ? "mt-1.5 text-sm text-ink" : "mt-1.5 text-sm text-soft"}
+        >
+          {summary ?? "Pick a quick pick above, or add a window, to see what you'll be searching."}
         </p>
       </div>
     </div>

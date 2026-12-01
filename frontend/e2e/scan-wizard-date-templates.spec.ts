@@ -135,7 +135,7 @@ test.describe("scan wizard — quick-pick date templates", () => {
     const nextMonth = await monthSelect.locator("option").nth(1).getAttribute("value");
     await monthSelect.selectOption(nextMonth!);
     await page.getByRole("button", { name: /^Weekends in / }).click();
-    await page.getByRole("button", { name: "Next →" }).click();
+    await page.getByRole("button", { name: /^Next:/ }).click();
 
     const [request] = await Promise.all([
       page.waitForRequest((r) => r.url().includes("/api/v1/scans") && r.method() === "POST"),

@@ -70,13 +70,13 @@ describe("ScanWizardPanel", () => {
     // Step 1 — add a Recreation Area by ID via the SearchSelect's fallback input
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
     // Step 2 — add a window
     await userEvent.click(screen.getByRole("button", { name: /add window/i }));
     await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
     await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
     // Step 3 — create
     await userEvent.click(screen.getByRole("button", { name: /create scan/i }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(99));
@@ -85,12 +85,12 @@ describe("ScanWizardPanel", () => {
 async function advanceToNotifications() {
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
     await userEvent.click(screen.getByRole("button", { name: /add window/i }));
     await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
     await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
   }
 
   it("lets an admin create a scan with auto-hold on (auto_book=true in the POST)", async () => {
@@ -135,12 +135,12 @@ async function advanceToNotifications() {
 
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
     await userEvent.click(screen.getByRole("button", { name: /add window/i }));
     await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
     await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     expect(screen.getByText(/reached your scan limit/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create scan/i })).toBeDisabled();
@@ -148,11 +148,11 @@ async function advanceToNotifications() {
 
   it("shows a compact mobile step indicator that advances", async () => {
     wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
-    expect(screen.getByText(/step 1 of 3 · provider & sites/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 1 of 3 · campground/i)).toBeInTheDocument();
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
-    expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
+    expect(screen.getByText(/step 2 of 3 · dates and gear/i)).toBeInTheDocument();
   });
 
   beforeEach(() => {
@@ -182,7 +182,7 @@ async function advanceToNotifications() {
 
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     await userEvent.click(screen.getAllByRole("button", { name: /show tips for this step/i })[0]);
     expect(startWizardDatesTourMock).toHaveBeenCalledTimes(1);
@@ -196,7 +196,7 @@ async function advanceToNotifications() {
 
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     expect(startWizardDatesTourMock).toHaveBeenCalledTimes(1);
   });
@@ -205,7 +205,7 @@ async function advanceToNotifications() {
     wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     expect(startWizardDatesTourMock).not.toHaveBeenCalled();
   });
@@ -214,12 +214,12 @@ async function advanceToNotifications() {
     wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
     await userEvent.click(screen.getByRole("button", { name: /add window/i }));
     await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
     await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     expect(screen.queryByRole("button", { name: /show tips for this step/i })).not.toBeInTheDocument();
   });
@@ -229,12 +229,12 @@ async function advanceToNotifications() {
 
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     expect(screen.getByText(/add at least one search window with start and end dates/i))
       .toBeInTheDocument();
-    expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 3 · dates and gear/i)).toBeInTheDocument();
   });
 
   it("blocks advancing past the dates step when nights exceeds the shortest search window", async () => {
@@ -242,7 +242,7 @@ async function advanceToNotifications() {
 
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
     // July 1 → July 3 is a 2-night window.
     await userEvent.click(screen.getByRole("button", { name: /add window/i }));
     await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
@@ -251,19 +251,19 @@ async function advanceToNotifications() {
     const nights = screen.getByLabelText(/consecutive nights/i);
     await userEvent.clear(nights);
     await userEvent.type(nights, "3");
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     // The wizard's own blocking error (the inline field hint reads "Consecutive nights (3) …").
     expect(
       screen.getByText(/^consecutive nights can't be longer than the shortest search window \(2 nights\)/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 3 · dates and gear/i)).toBeInTheDocument();
 
     // Bringing nights back within the window unblocks the step.
     await userEvent.clear(nights);
     await userEvent.type(nights, "2");
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
-    expect(screen.getByText(/step 3 of 3 · notifications/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
+    expect(screen.getByText(/step 3 of 3 · how we tell you/i)).toBeInTheDocument();
   });
 
   it("blocks advancing past the dates step when every window has already ended", async () => {
@@ -274,7 +274,7 @@ async function advanceToNotifications() {
 
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
     await userEvent.click(screen.getByRole("button", { name: /add window/i }));
     await userEvent.click(screen.getByRole("button", { name: "Search dates" }));
     await userEvent.click(screen.getByRole("button", { name: "June 16, 2026" }));
@@ -284,10 +284,10 @@ async function advanceToNotifications() {
     // The blocking check is computed at render time, so force a re-render
     // after the clock jump rather than relying on one happening on its own.
     await userEvent.click(screen.getByRole("switch", { name: "Weekends only" }));
-    await userEvent.click(screen.getByRole("button", { name: "Next →" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     expect(screen.getByText(/at least one search window must end today or later/i))
       .toBeInTheDocument();
-    expect(screen.getByText(/step 2 of 3 · dates & filters/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 3 · dates and gear/i)).toBeInTheDocument();
   });
 });
