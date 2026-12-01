@@ -281,7 +281,7 @@ scans:
     weekends_only: false                  # only Fri/Sat nights
     notify_via_email: true
     notify_via_telegram: false
-    notify_on_new_only: true              # suppress repeat alerts for same site+date
+    notify_on_new_only: true              # alert once per site+date; re-alert only if it went away and came back
 ```
 
 ### Environment Variables (`.env`)
