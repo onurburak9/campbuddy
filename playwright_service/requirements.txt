@@ -1,6 +1,7 @@
 # patchright: a drop-in, patched Playwright that removes the automation tells.
-# Keep its version in step with the base image tag in the Dockerfile, so the
-# bundled Chromium fallback (PLAYWRIGHT_CHANNEL=) is the revision it expects.
-patchright==1.59.1
+# Keep the base image tag in the Dockerfile close to it (the image's Chromium
+# is the fallback browser). 1.59.x broke every navigation while a trace was
+# recording (net::ERR_NAME_NOT_RESOLVED); 1.64.4 does not.
+patchright==1.64.4
 fastapi==0.111.0
 uvicorn==0.29.0
