@@ -25,12 +25,14 @@ feeling.
 
 1. **Less screen, more trail.** We do the watching and refreshing. You hear
    from us only when a site you want opens.
-2. **You book it, always.** We never book or hold sites for you, so every
-   camper gets a fair shot. (Final wording depends on
-   [open question 1](#open-questions-for-the-owner).) This is the same line Campnab draws: "It would
-   give some people an unfair advantage over others."
-3. **Easy on the parks.** We share scans across users (#102) and stay inside
-   Recreation.gov's limits.
+2. **We find it, you book it.** CampBuddy spots the opening and sends you
+   the link; the booking is yours. This **describes how the product works
+   today; it isn't a promise for all time.** The owner decided this on
+   2026-12-01. Auto-hold exists but is admin-only (#85, #105), and if it ever
+   reaches users this rule and the copy below change with it.
+3. **Easy on the parks.** We check at a polite, steady pace and never hammer
+   Recreation.gov. Sharing scans across users (#102) will make this
+   stronger, but it isn't built yet, so the page must not claim it.
 4. **Honest.** No dark patterns. We say plainly when something isn't working,
    for example when Recreation.gov is down.
 
@@ -203,7 +205,8 @@ emoji.
   and scrolling.
 - Scroll hijacking: no wheel or touch zoom on the canvas.
 - Claims the product doesn't keep. No auto-hold, cart or "we move first"
-  copy, and nothing that contradicts rule 2.
+  copy, nothing that contradicts rule 2, and no claims about features not
+  yet built (e.g. shared scans).
 - The startup-template look: stat rows, feature grids, emoji.
 
 ## Approaches considered (for the hero art)
@@ -288,7 +291,7 @@ What the owner approved in it:
 NAV        CampBuddy · How it works · Log in · [Day | Night]
 HERO       floating campsite scene (right / below on phones)
            eyebrow · headline (day/night) · one sentence · CTAs
-           "You always book it · Easy on the parks"
+           "You book it yourself · Easy on the parks"
 HOW IT WORKS (id="how-it-works")   3 steps, one line each
 HOW WE CAMP                        the 4 rules, one sentence each
 CLOSING    one line + CTA
@@ -372,8 +375,7 @@ FOOTER     CampBuddy is built by Maite · campbuddy@maite.dev · Privacy ·
     product does. Auto-hold is admin-only (`core/services/scans.py`
     `_require_admin_for_autobook`), so the Recreation.gov login and cart
     lines say they apply only where auto-hold is enabled for an account,
-    currently admins only. The exact wording depends on the answer to the
-    open question below.
+    currently admins only.
 - **Page metadata (builder's call):** rewrite the `index.html` title, meta
   description and OG description to the new positioning. They currently say
   we hold the site in your cart.
@@ -415,10 +417,10 @@ FOOTER     CampBuddy is built by Maite · campbuddy@maite.dev · Privacy ·
 - Exact copy edits within the word budget and the approved lines.
 - Whether the closing section reuses a small, static, non-3D vignette.
 
-## Open questions for the owner
+## Decisions log
 
-1. **Rule 2 vs. auto-hold.** #105 continues the work to make cart sign-ins
-   succeed, and auto-hold stays admin-only for now. If auto-hold is ever
-   meant to reach users, rule 2 and the hero line "You always book it" would
-   become false, so the page would need to change with it. Should rule 2 be
-   a commitment ("we never will"), or "today we don't"?
+- **2026-12-01, rule 2 is a description, not a commitment.** "We find it,
+  you book it" states how CampBuddy works today. If auto-hold ever reaches
+  users, the rule and the hero line change with it.
+- **2026-12-01, no separate build plan.** The owner asked for this design to
+  be implemented directly.

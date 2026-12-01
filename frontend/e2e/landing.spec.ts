@@ -1,23 +1,68 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
+
+const MODE_KEY = "campbuddy.landing.mode";
 
 test.beforeEach(async ({ page }) => {
   // Logged-out visitor: every API call is unauthenticated.
   await page.route("**/api/v1/**", (route) => route.fulfill({ status: 401, body: "" }));
 });
 
-test("logged-out visitors see the landing page at /", async ({ page }) => {
+async function openIn(page: Page, mode: "day" | "night") {
+  await page.addInitScript(([key, value]) => window.localStorage.setItem(key, value), [MODE_KEY, mode]);
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("Sold-out campsite?");
+}
+
+test("logged-out visitors see the landing page at /", async ({ page }) => {
+  await openIn(page, "day");
+  await expect(page.getByRole("heading", { level: 1, name: /Less refreshing\. More campfires\./ })).toBeVisible();
 
   await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "How it works" }).click();
   await expect(page.locator("#how-it-works")).toBeInViewport();
 
-  await page.getByRole("link", { name: /start a free scan/i }).first().click();
+  await page.getByRole("link", { name: "Start watching, free" }).first().click();
   await expect(page).toHaveURL(/\/register$/);
 });
 
+test("the day/night toggle switches the page and the headline", async ({ page }) => {
+  await openIn(page, "day");
+  const landing = page.locator(".landing");
+  await expect(landing).toHaveAttribute("data-mode", "day");
+
+  await page.getByRole("button", { name: "Night" }).click();
+  await expect(landing).toHaveAttribute("data-mode", "night");
+  await expect(page.getByRole("heading", { level: 1, name: /Close the tab\. We'll keep watch\./ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Night" })).toHaveAttribute("aria-pressed", "true");
+
+  // The choice is remembered.
+  await page.reload();
+  await expect(landing).toHaveAttribute("data-mode", "night");
+});
+
+test("the campsite scene renders in the hero", async ({ page }) => {
+  await openIn(page, "night");
+  const canvas = page.locator("#top canvas");
+  await expect(canvas).toBeVisible();
+  const box = await canvas.boundingBox();
+  expect(box!.width).toBeGreaterThan(300);
+  expect(box!.height).toBeGreaterThan(300);
+});
+
 test("privacy page is reachable from the footer", async ({ page }) => {
-  await page.goto("/");
+  await openIn(page, "day");
   await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Privacy policy" })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Day or night" })).toHaveCount(0);
+});
+
+test.describe("on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("the page fits the screen and a swipe over the hero scrolls", async ({ page }) => {
+    await openIn(page, "day");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    expect(overflow).toBeLessThanOrEqual(0);
+    // Touch screens give swipes back to the page instead of rotating the island.
+    await expect(page.locator("#top canvas")).toHaveCSS("touch-action", "pan-y");
+  });
 });

@@ -11,3 +11,62 @@
 @media (prefers-reduced-motion: no-preference) {
   html { scroll-behavior: smooth; }
 }
+
+/*
+ * Public landing page tokens. Its two moods (day/night) come only from the
+ * data-mode attribute on the .landing root, never from the dashboard's
+ * `dark` class. Values: docs/superpowers/specs/2026-12-01-landing-page-redesign-design.md
+ */
+@layer components {
+  .landing {
+    --ink: #13301f;
+    --soft: rgba(19, 48, 31, 0.74);
+    --chip: rgba(255, 255, 255, 0.6);
+    --chipline: rgba(19, 48, 31, 0.12);
+    --sky: #bfe0f7;
+    --dot: #4a8c61;
+    --toggle-on-bg: #13301f;
+    --toggle-on-fg: #faf9f6;
+    background-color: var(--sky);
+    color: var(--ink);
+    transition: background-color 0.9s ease, color 0.9s ease;
+  }
+  .landing[data-mode="night"] {
+    --ink: #f0efed;
+    --soft: rgba(240, 239, 237, 0.76);
+    --chip: rgba(11, 16, 36, 0.55);
+    --chipline: rgba(240, 239, 237, 0.18);
+    --sky: #0c1230;
+    --dot: #e0855f;
+    --toggle-on-bg: #f0efed;
+    --toggle-on-fg: #0b1024;
+  }
+  /* The privacy page keeps a fixed, paper-light look. */
+  .landing[data-surface="paper"] {
+    --sky: #faf9f6;
+  }
+  .lp-soft {
+    color: var(--soft);
+  }
+  .lp-chip {
+    background-color: var(--chip);
+    border: 1.5px solid var(--chipline);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+  .lp-dot::before {
+    content: "";
+    display: inline-block;
+    width: 6px;
+    height: 6px;
+    margin-right: 8px;
+    border-radius: 9999px;
+    background-color: var(--dot);
+    vertical-align: middle;
+  }
+  .lp-btn-primary {
+    background-color: #c7522a;
+    color: #fff;
+    box-shadow: 0 8px 22px rgba(199, 82, 42, 0.35);
+  }
+}
