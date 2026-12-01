@@ -49,6 +49,9 @@ from playwright_service.browser import (
     run_in_browser_thread,
     shutdown_browser,
 )
+# Shared with production _login, so both agree on what a blocked page is.
+from playwright_service.login_outcome import BLOCK_MARKERS  # noqa: F401
+from playwright_service.login_outcome import looks_blocked as _looks_blocked
 
 # Telemetry endpoints drown out the request log; none of them are auth.
 NOISE = (
@@ -57,11 +60,6 @@ NOISE = (
     "qualtrics", "adobedtm", "/pagead/", "/ccm/", "/rmkt/",
 )
 
-BLOCK_MARKERS = (
-    "access denied", "reference #", "request unsuccessful", "attention required",
-    "cloudflare", "akamai", "perimeterx", "incapsula", "datadome",
-    "unusual traffic", "are you a robot", "verify you are human",
-)
 
 
 def classify(signals: dict) -> tuple[str, str]:
@@ -94,11 +92,6 @@ def classify(signals: dict) -> tuple[str, str]:
                 "attempted (--no-submit), so this says nothing about whether "
                 "sign-in succeeds — rerun with credentials for that.")
     return ("UNKNOWN", "No clear signal; inspect the dump below.")
-
-
-def _looks_blocked(title: str, body_text: str) -> bool:
-    haystack = f"{title} {body_text}".lower()
-    return any(m in haystack for m in BLOCK_MARKERS)
 
 
 # Whitelist, not blocklist: a successful login returns the whole account

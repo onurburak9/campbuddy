@@ -543,3 +543,35 @@ def test_run_continues_when_at_least_one_window_still_active(factory, scan_id, s
     with factory() as db:
         scan = db.query(Scan).filter(Scan.id == scan_id).first()
         assert scan.status == "active"
+
+
+CHALLENGE = {
+    "success": False,
+    "error": "Log in to Recreation.gov failed: challenge_required (HTTP 400: additional challenge required)",
+    "login_detail": "challenge_required",
+    "login_status": 400,
+}
+
+
+def test_cart_failure_event_carries_the_login_detail(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()], [CHALLENGE])
+    line = next(r.message for r in caplog.records if "event=cart_add" in r.message)
+    assert "reason=login_failed" in line
+    assert "login_detail=challenge_required" in line
+    assert "login_status=400" in line
+
+
+def test_the_sign_in_cause_is_persisted_with_the_result(factory, scan_id, settings, mocker):
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()], [CHALLENGE])
+    with factory() as db:
+        row = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).first()
+        assert "challenge_required" in row.cart_error
+        assert "additional challenge required" in row.cart_error
+
+
+def test_failures_without_a_login_detail_omit_the_field(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    _autobook_run(factory, scan_id, settings, mocker, [make_site()], [DISABLED])
+    line = next(r.message for r in caplog.records if "event=cart_add" in r.message)
+    assert "login_detail" not in line

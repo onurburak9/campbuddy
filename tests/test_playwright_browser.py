@@ -5,9 +5,13 @@ previously only ever mocked out, which is why a Recreation.gov redesign broke
 add-to-cart without turning a single test red. A fake page records which
 selectors the code actually drives, so a stale selector fails here.
 """
+import json
+import logging
+
 import pytest
 
 import playwright_service.browser as browser
+from playwright_service.login_outcome import LoginFailed
 
 
 @pytest.fixture(autouse=True)
@@ -50,8 +54,11 @@ class FakePage:
     """Minimal stand-in for a Playwright Page that records what it was asked to do."""
 
     def __init__(self, url="about:blank", missing_selectors=(), disabled_selectors=(),
-                 click_effects=None, url_after_cart_click=None):
+                 click_effects=None, url_after_cart_click=None, title="", body_text=""):
         self.url = url
+        self.title_text = title
+        self.body_text = body_text
+        self.listeners = {}
         self.missing = set(missing_selectors)
         self.disabled = set(disabled_selectors)
         self.click_effects = click_effects or {}
@@ -105,6 +112,40 @@ class FakePage:
 
     def evaluate(self, script, *args):
         self.evaluated.append(script)
+        if "innerText" in script:
+            return self.body_text
+        return None
+
+    def title(self):
+        return self.title_text
+
+    def on(self, event, handler):
+        self.listeners.setdefault(event, []).append(handler)
+
+    def remove_listener(self, event, handler):
+        self.listeners[event].remove(handler)
+        if not self.listeners[event]:
+            del self.listeners[event]
+
+    def emit_response(self, url, status, body="", method="POST"):
+        for handler in list(self.listeners.get("response", [])):
+            handler(FakeResponse(url, status, body, method))
+
+
+class FakeRequest:
+    def __init__(self, method):
+        self.method = method
+
+
+class FakeResponse:
+    def __init__(self, url, status, body, method):
+        self.url = url
+        self.status = status
+        self._body = body
+        self.request = FakeRequest(method)
+
+    def text(self):
+        return self._body
 
 
 ORDER_DETAILS_URL = "https://www.recreation.gov/camping/reservations/orderdetails?id=abc-123"
@@ -142,8 +183,194 @@ def test_login_waits_for_the_logged_in_user_marker():
 
 def test_login_raises_when_the_logged_in_marker_never_appears():
     page = FakePage(missing_selectors=[browser.LOGGED_IN_SELECTOR])
-    with pytest.raises(browser.PlaywrightTimeout):
+    with pytest.raises(LoginFailed):
         browser._login(page, "u@e.com", "s3cret")
+
+
+# The cause of a failed sign-in. Before this, every failure was a 45s
+# selector timeout and `reason=login_failed` said nothing about why.
+
+AUTH_URL = "https://www.recreation.gov/api/accounts/login/v2/"
+SUBMIT = f"role=button[name={browser.SUBMIT_BUTTON_NAME}]"
+CHALLENGE_BODY = json.dumps({"error": "additional challenge required"})
+
+
+def failing_login_page(on_submit=None, **kwargs):
+    """A page whose logged-in marker never appears; `on_submit(page)` runs when
+    the Log In button is clicked, to simulate what the network does."""
+    kwargs.setdefault("missing_selectors", [browser.LOGGED_IN_SELECTOR])
+    effects = {SUBMIT: on_submit} if on_submit else {}
+    return FakePage(click_effects=effects, **kwargs)
+
+
+def marker_waits(page):
+    return page.waited_selectors.count(browser.LOGGED_IN_SELECTOR)
+
+
+def test_the_production_400_is_reported_as_a_challenge():
+    page = failing_login_page(lambda p: p.emit_response(AUTH_URL, 400, CHALLENGE_BODY))
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "challenge_required"
+    assert exc.value.status == 400
+    assert exc.value.server_error == "additional challenge required"
+
+
+def test_a_rejected_sign_in_stops_waiting_instead_of_burning_the_timeout():
+    page = failing_login_page(lambda p: p.emit_response(AUTH_URL, 400, CHALLENGE_BODY))
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    assert marker_waits(page) == 1
+
+
+def test_no_auth_reply_is_reported_as_a_silent_rejection():
+    page = failing_login_page()
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "no_auth_request"
+    assert exc.value.status is None
+
+
+def test_the_marker_wait_is_bounded_by_attempts_not_wall_clock():
+    page = failing_login_page()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    assert marker_waits(page) == browser.LOGIN_TIMEOUT_MS // browser.LOGIN_POLL_MS
+
+
+def test_an_accepted_sign_in_without_the_marker_keeps_waiting_then_says_so():
+    page = failing_login_page(lambda p: p.emit_response(AUTH_URL, 200, "{}"))
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "no_logged_in_marker"
+    assert marker_waits(page) == browser.LOGIN_TIMEOUT_MS // browser.LOGIN_POLL_MS
+
+
+def test_a_missing_form_is_reported_as_stale_selectors():
+    page = FakePage(missing_selectors=[browser.EMAIL_SELECTOR])
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "stale_selectors"
+
+
+def test_a_blocked_login_page_is_reported_as_an_edge_block():
+    page = FakePage(missing_selectors=[browser.EMAIL_SELECTOR], title="Access Denied")
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "edge_block"
+
+
+def test_get_requests_and_other_hosts_are_not_mistaken_for_the_auth_reply():
+    def network(p):
+        p.emit_response(AUTH_URL, 400, CHALLENGE_BODY, method="GET")
+        p.emit_response("https://www.google.com/recaptcha/api2/reload", 400, CHALLENGE_BODY)
+    page = failing_login_page(network)
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "no_auth_request"
+
+
+def test_the_response_listener_is_removed_after_a_successful_sign_in():
+    """_add_all reuses the page; a leftover listener would keep firing on
+    every campsite page."""
+    page = FakePage(click_effects={SUBMIT: lambda p: p.emit_response(AUTH_URL, 200, "{}")})
+    browser._login(page, "u@e.com", "s3cret")
+    assert page.listeners == {}
+
+
+def test_the_response_listener_is_removed_when_sign_in_fails():
+    page = failing_login_page(lambda p: p.emit_response(AUTH_URL, 400, CHALLENGE_BODY))
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    assert page.listeners == {}
+
+
+def login_events(caplog):
+    return [r.getMessage() for r in caplog.records if "event=recgov_login" in r.getMessage()]
+
+
+def test_a_failed_sign_in_emits_one_event_with_the_detail(caplog):
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = failing_login_page(lambda p: p.emit_response(AUTH_URL, 400, CHALLENGE_BODY))
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    (line,) = login_events(caplog)
+    assert "result=failure" in line
+    assert "login_detail=challenge_required" in line
+    assert "auth_status=400" in line
+    assert 'auth_error="additional challenge required"' in line
+    assert "duration_ms=" in line
+
+
+def test_a_successful_sign_in_emits_a_success_event(caplog):
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = FakePage(click_effects={SUBMIT: lambda p: p.emit_response(AUTH_URL, 200, "{}")})
+    browser._login(page, "u@e.com", "s3cret")
+    (line,) = login_events(caplog)
+    assert "result=success" in line
+    assert "login_detail" not in line
+
+
+def test_auth_like_posts_the_matcher_missed_are_counted(caplog):
+    """If AUTH_PATH ever stops matching, failures would all read as
+    no_auth_request. A non-zero count beside that says the matcher is wrong."""
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+
+    def network(p):
+        p.emit_response("https://www.recreation.gov/api/v3/auth/signin", 400, CHALLENGE_BODY)
+    page = failing_login_page(network)
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "no_auth_request"
+    (line,) = login_events(caplog)
+    assert "unmatched_auth_posts=1" in line
+
+
+def test_unrelated_posts_do_not_look_like_a_matcher_miss(caplog):
+    """Recreation.gov fires other POSTs around sign-in; counting all of them
+    would raise a false alarm on every correct match."""
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+
+    def network(p):
+        p.emit_response("https://www.recreation.gov/api/session/ping", 200, "{}")
+        p.emit_response("https://www.recreation.gov/api/events?src=login", 200, "{}")
+        p.emit_response(AUTH_URL, 400, CHALLENGE_BODY)
+    page = failing_login_page(network)
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    (line,) = login_events(caplog)
+    assert "unmatched_auth_posts=0" in line
+
+
+def test_a_versioned_auth_path_still_matches():
+    page = failing_login_page(lambda p: p.emit_response(
+        "https://www.recreation.gov/api/accounts/login/v3/", 400, CHALLENGE_BODY))
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "challenge_required"
+
+
+def test_nothing_is_read_from_a_successful_auth_reply(caplog):
+    """A 2xx is the JWT plus the account object (#77)."""
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = failing_login_page(lambda p: p.emit_response(
+        AUTH_URL, 200, json.dumps({"message": "Welcome back, Jane Doe"})))
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "no_logged_in_marker"
+    assert "Jane Doe" not in str(exc.value)
+    assert all("Jane Doe" not in r.getMessage() for r in caplog.records)
+
+
+def test_the_account_email_never_reaches_the_logs(caplog):
+    caplog.set_level(logging.DEBUG)
+    page = failing_login_page(lambda p: p.emit_response(
+        AUTH_URL, 400, json.dumps({"error": "u@e.com needs additional challenge"})))
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert all("u@e.com" not in r.getMessage() for r in caplog.records)
+    assert "u@e.com" not in str(exc.value)
+    assert all("s3cret" not in r.getMessage() for r in caplog.records)
 
 
 # --------------------------------------------------------------------------
@@ -431,3 +658,18 @@ def test_add_to_cart_batch_returns_one_error_per_site_when_the_browser_cannot_st
     results = browser.add_to_cart_batch("u@e.com", "pw", sites)
     assert len(results) == 2
     assert all(r["success"] is False for r in results)
+
+
+def test_an_unexpected_error_still_emits_an_event_and_propagates(caplog, mocker):
+    """A navigation failure isn't a classified rejection, but it must not
+    vanish from the recgov_login stream either."""
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = FakePage()
+    mocker.patch.object(page, "goto", side_effect=RuntimeError("net::ERR_CONNECTION_RESET"))
+    with pytest.raises(RuntimeError):
+        browser._login(page, "u@e.com", "s3cret")
+    (line,) = login_events(caplog)
+    assert "result=failure" in line
+    assert "login_detail=unknown" in line
+    assert "error_type=RuntimeError" in line
+    assert page.listeners == {}

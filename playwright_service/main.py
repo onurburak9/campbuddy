@@ -7,8 +7,12 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from playwright_service.browser import add_to_cart, add_to_cart_batch, shutdown_browser
+from playwright_service.login_outcome import LOG_FORMAT
 
-logging.basicConfig(level=logging.INFO)
+# A space before the message, as in the app, so `| logfmt` in Loki can read
+# the `event=recgov_login` lines. The default format would glue `event` onto
+# the logger name.
+logging.basicConfig(level=logging.INFO, format=LOG_FORMAT)
 
 
 @asynccontextmanager
@@ -37,6 +41,9 @@ class CartResponse(BaseModel):
     success: bool
     error: str | None = None
     duration_ms: int | None = None
+    # Set when the attempt failed at sign-in; see login_outcome.LOGIN_DETAILS.
+    login_detail: str | None = None
+    login_status: int | None = None
 
 
 class BatchSite(BaseModel):
@@ -55,6 +62,8 @@ class BatchResult(BaseModel):
     success: bool
     error: str | None = None
     duration_ms: int | None = None
+    login_detail: str | None = None
+    login_status: int | None = None
 
 
 class BatchResponse(BaseModel):

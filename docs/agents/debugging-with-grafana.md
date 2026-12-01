@@ -87,6 +87,8 @@ event=cart_add result=skipped scan_id=12 reason=over_cap capped=5 found=69
 | `reason` | closed set, safe as a label (see below) |
 | `error` | raw sidecar message, whitespace-collapsed to one line |
 | `duration_ms` | per-site, measured in the sidecar |
+| `login_detail` | only on `reason=login_failed`: *why* the sign-in failed (see [Sign-in outcomes](#sign-in-outcomes)) |
+| `login_status` | HTTP status of Recreation.gov's auth reply, when there was one |
 
 Reason codes: `button_disabled` (already held or unbookable), `no_redirect`
 (click didn't reach order details), `login_failed` (Recreation.gov rejected
@@ -120,6 +122,57 @@ quantile_over_time(0.95,
 {container="campbuddy-app-1"} | logfmt | event="cart_add" | scan_id="12" | result="failure"
 ```
 
+## Sign-in outcomes
+
+The sidecar (`campbuddy-playwright-1`) emits one `recgov_login` line per
+sign-in attempt. It watches the reply from Recreation.gov's auth endpoint
+(`POST /api/accounts/login/v2/`) and stops waiting as soon as that reply is a
+rejection. That turns a 45s selector timeout into an answer within a few
+seconds.
+
+Example lines, from a real-Chromium run of `_login` against stubbed
+Recreation.gov routes (not production):
+
+```
+event=recgov_login result=failure login_detail=challenge_required auth_status=400 unmatched_auth_posts=0 duration_ms=2643 browser=chromium/147.0.7727.15 auth_error="additional challenge required"
+event=recgov_login result=success auth_status=200 unmatched_auth_posts=0 duration_ms=1550 browser=chromium/147.0.7727.15
+```
+
+| `login_detail` | Meaning | Next step |
+|----------------|---------|-----------|
+| `challenge_required` | auth endpoint replied 4xx "additional challenge required": reCAPTCHA scored the session too low | see [Current status](#current-status-additional-challenge-required) |
+| `auth_rejected` | any other 4xx/5xx from the auth endpoint; `auth_error` says why | credentials or account state (locked, needs verification) |
+| `no_auth_request` | submitted, but the auth endpoint never answered | client gave up before calling the API. **If `unmatched_auth_posts` > 0, suspect the URL matcher first** (`AUTH_PATH` in `login_outcome.py`): an auth-looking POST went out but didn't match. Confirm with `login_diagnose`, which prints every POST URL |
+| `no_logged_in_marker` | auth replied 2xx, but the account button never appeared | MFA/verification prompt, or `LOGGED_IN_SELECTOR` is stale |
+| `stale_selectors` | the login form never rendered | run `selector_check` |
+| `edge_block` | the login page itself was a WAF/block page | source IP / edge |
+| `unknown` | navigation or other unexpected error; `error_type` names the exception | sidecar logs around the same timestamp |
+
+`auth_error` is the server's error text from a 4xx/5xx reply only: email
+addresses are masked and it is capped at 200 chars. Nothing at all is read
+from a 2xx reply, which carries a JWT and the account object. The same detail is attached to the app's
+`cart_add` event (`login_detail`, `login_status`) and to
+`scan_results.cart_error`.
+
+```logql
+# Why are sign-ins failing?
+sum by (login_detail) (count_over_time(
+  {container="campbuddy-playwright-1"} | logfmt
+  | event="recgov_login" | result="failure" [24h]))
+
+# Sign-in success rate (0-1)
+sum(count_over_time({container="campbuddy-playwright-1"} | logfmt | event="recgov_login" | result="success" [7d]))
+/
+sum(count_over_time({container="campbuddy-playwright-1"} | logfmt | event="recgov_login" [7d]))
+
+# Every attempt, newest first
+{container="campbuddy-playwright-1"} | logfmt | event="recgov_login"
+```
+
+The sidecar logs with the same `time LEVEL logger — message` format as the
+app. Python's default `LEVEL:logger:message` would glue `event` onto the
+logger name, and `| logfmt` would never match `event="recgov_login"`.
+
 ### First run with auto_book
 
 When enabling auto_book on a scan, the first thing to confirm is that the
@@ -143,9 +196,11 @@ production.
 
 ### Investigating login_failed
 
-`reason=login_failed` means Recreation.gov rejected the sign-in, but not why.
-`playwright_service/login_diagnose.py` separates the causes — it stops at the
-login step and places no cart holds:
+Start with `login_detail` on the [sign-in events](#sign-in-outcomes): it
+answers most of what this section used to require a manual run for. For a
+deeper look (page probe, captcha nodes, browser-identity A/B tests),
+`playwright_service/login_diagnose.py` stops at the login step and places no
+cart holds:
 
 ```bash
 docker cp playwright_service/login_diagnose.py \
