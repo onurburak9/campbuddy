@@ -28,9 +28,14 @@ describe("/ is the landing page for everyone", () => {
   it("signed in, the orange buttons open the dashboard instead of signing up", async () => {
     mockSession(true);
     renderApp("/");
-    const ctas = await screen.findAllByRole("link", { name: SIGNED_IN_CTA });
+    await mainNav().findByRole("link", { name: "Dashboard" });
+    // The orange buttons, in the hero and the closing; the top bar and footer have their own Dashboard links.
+    const ctas = Array.from(document.querySelectorAll<HTMLAnchorElement>("a.lp-btn-primary"));
     expect(ctas).toHaveLength(2);
-    ctas.forEach((a) => expect(a).toHaveAttribute("href", "/dashboard"));
+    ctas.forEach((a) => {
+      expect(a).toHaveAccessibleName(SIGNED_IN_CTA);
+      expect(a).toHaveAttribute("href", "/dashboard");
+    });
     expect(screen.queryByRole("link", { name: HERO.primaryCta })).toBeNull();
     expect(document.querySelector('a[href="/register"]')).toBeNull();
 
@@ -45,7 +50,7 @@ describe("/ is the landing page for everyone", () => {
     const ctas = screen.getAllByRole("link", { name: HERO.primaryCta });
     expect(ctas).toHaveLength(2);
     ctas.forEach((a) => expect(a).toHaveAttribute("href", "/register"));
-    expect(screen.queryByRole("link", { name: SIGNED_IN_CTA })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull();
   });
 
   it("while the session check is out, the orange buttons keep their place but stay hidden", () => {
