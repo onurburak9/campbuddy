@@ -12,9 +12,9 @@ function Where() {
   return <div data-testid="where">{useLocation().pathname}</div>;
 }
 
-function renderLogin(state?: unknown) {
+function renderLogin(state?: unknown, search = "") {
   return render(
-    <MemoryRouter initialEntries={[{ pathname: "/login", state }]}>
+    <MemoryRouter initialEntries={[{ pathname: "/login", search, state }]}>
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="*" element={<Where />} />
@@ -27,6 +27,11 @@ describe("LoginPage when already signed in", () => {
   it("sends the user on to the saved destination", () => {
     renderLogin({ from: "/scans/22/results" });
     expect(screen.getByTestId("where")).toHaveTextContent("/scans/22/results");
+  });
+
+  it("sends the user on to a ?from destination", () => {
+    renderLogin(undefined, "?from=%2Fsettings");
+    expect(screen.getByTestId("where")).toHaveTextContent("/settings");
   });
 
   it("goes home with no saved destination", () => {

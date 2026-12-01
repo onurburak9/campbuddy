@@ -29,7 +29,21 @@ export function safeRedirectPath(from: unknown): string {
   }
 }
 
-/** The safe post-login path from a /login location's router state. */
-export function loginRedirectTarget(state: unknown): string {
-  return safeRedirectPath((state as LoginRedirectState | null)?.from);
+/**
+ * The /login URL for a full-page bounce (an API 401 mid-session), carrying the
+ * current path as `?from=` because a page load drops router state.
+ */
+export function loginUrlFor(path: string): string {
+  const from = safeRedirectPath(path);
+  return from === "/" ? "/login" : `/login?from=${encodeURIComponent(from)}`;
+}
+
+/**
+ * The safe post-login path for a /login location: router `state.from` (set by
+ * ProtectedRoute), else the `?from=` query (set by the API 401 bounce). The
+ * query can come from any link, so it goes through the same check.
+ */
+export function loginRedirectTarget(location: { state: unknown; search: string }): string {
+  const fromState = (location.state as LoginRedirectState | null)?.from;
+  return safeRedirectPath(fromState ?? new URLSearchParams(location.search).get("from"));
 }

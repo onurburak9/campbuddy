@@ -1,3 +1,5 @@
+import { loginUrlFor } from "../lib/loginRedirect";
+
 const BASE = "/api/v1";
 
 export class ApiError extends Error {
@@ -20,9 +22,10 @@ export async function fetchApi<T = unknown>(
   });
 
   if (res.status === 401 && !path.startsWith("/auth")) {
-    // Session expired — bounce to login.
+    // Session expired — bounce to login, remembering the page so sign-in returns to it.
     if (typeof window !== "undefined" && window.location.pathname !== "/login") {
-      window.location.assign("/login");
+      const { pathname, search, hash } = window.location;
+      window.location.assign(loginUrlFor(`${pathname}${search}${hash}`));
     }
     throw new ApiError(401, "Unauthorized");
   }

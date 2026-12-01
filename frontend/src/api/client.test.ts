@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { server } from "../test/server";
 import { fetchApi } from "./client";
@@ -27,5 +27,39 @@ describe("fetchApi", () => {
     server.use(http.delete("/api/v1/scans/1", () => new HttpResponse(null, { status: 204 })));
     const out = await fetchApi("/scans/1", { method: "DELETE" });
     expect(out).toBeUndefined();
+  });
+
+  describe("on a 401 outside /auth", () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    function stubLocation(href: string) {
+      const url = new URL(href, "http://localhost");
+      const assign = vi.fn();
+      vi.stubGlobal("location", {
+        href: url.href, origin: url.origin, pathname: url.pathname, search: url.search, hash: url.hash, assign,
+      });
+      return assign;
+    }
+
+    it("bounces to login, remembering the current page", async () => {
+      const assign = stubLocation("/scans/22/results?x=1");
+      server.use(http.get("/api/v1/scans/22", () => new HttpResponse(null, { status: 401 })));
+      await expect(fetchApi("/scans/22")).rejects.toMatchObject({ status: 401 });
+      expect(assign).toHaveBeenCalledWith("/login?from=%2Fscans%2F22%2Fresults%3Fx%3D1");
+    });
+
+    it("bounces to plain /login from the home page", async () => {
+      const assign = stubLocation("/");
+      server.use(http.get("/api/v1/scans", () => new HttpResponse(null, { status: 401 })));
+      await expect(fetchApi("/scans")).rejects.toMatchObject({ status: 401 });
+      expect(assign).toHaveBeenCalledWith("/login");
+    });
+
+    it("doesn't bounce when already on /login", async () => {
+      const assign = stubLocation("/login?from=%2Fsettings");
+      server.use(http.get("/api/v1/scans", () => new HttpResponse(null, { status: 401 })));
+      await expect(fetchApi("/scans")).rejects.toMatchObject({ status: 401 });
+      expect(assign).not.toHaveBeenCalled();
+    });
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { loginRedirectTarget, locationPath, safeRedirectPath } from "./loginRedirect";
+import { loginRedirectTarget, loginUrlFor, locationPath, safeRedirectPath } from "./loginRedirect";
 
 describe("safeRedirectPath", () => {
   it.each([
@@ -33,13 +33,42 @@ describe("safeRedirectPath", () => {
 });
 
 describe("loginRedirectTarget", () => {
+  const at = (state: unknown, search = "") => loginRedirectTarget({ state, search });
+
   it("reads from router state", () => {
-    expect(loginRedirectTarget({ from: "/scans/22/results" })).toBe("/scans/22/results");
+    expect(at({ from: "/scans/22/results" })).toBe("/scans/22/results");
   });
 
-  it("falls back to / with no state", () => {
-    expect(loginRedirectTarget(null)).toBe("/");
-    expect(loginRedirectTarget(undefined)).toBe("/");
+  it("reads the ?from query when there's no router state", () => {
+    expect(at(null, "?from=%2Fscans%2F22%2Fresults%3Fx%3D1")).toBe("/scans/22/results?x=1");
+  });
+
+  it("prefers router state over the query", () => {
+    expect(at({ from: "/settings" }, "?from=%2Fadmin")).toBe("/settings");
+  });
+
+  it.each(["?from=%2F%2Fevil.com", "?from=https%3A%2F%2Fevil.com", "?from=%2F%5Cevil.com", "?from="])(
+    "ignores an off-site query %s",
+    (search) => {
+      expect(at(null, search)).toBe("/");
+    },
+  );
+
+  it("falls back to / with no state or query", () => {
+    expect(at(null)).toBe("/");
+    expect(at(undefined)).toBe("/");
+  });
+});
+
+describe("loginUrlFor", () => {
+  it("carries the path, query and hash as ?from", () => {
+    const url = loginUrlFor("/scans/22/results?x=1#top");
+    expect(url).toBe("/login?from=%2Fscans%2F22%2Fresults%3Fx%3D1%23top");
+    expect(loginRedirectTarget({ state: null, search: url.slice("/login".length) })).toBe("/scans/22/results?x=1#top");
+  });
+
+  it.each(["/", "/login", "//evil.com"])("omits ?from for %s", (path) => {
+    expect(loginUrlFor(path)).toBe("/login");
   });
 });
 

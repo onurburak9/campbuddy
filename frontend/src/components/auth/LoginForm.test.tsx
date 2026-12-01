@@ -21,9 +21,9 @@ function Where() {
 }
 
 /** Renders /login (after `/` in history) with the given router state, plus a probe on every other path. */
-function renderLogin(state?: unknown) {
+function renderLogin(state?: unknown, search = "") {
   return render(
-    <MemoryRouter initialEntries={["/", { pathname: "/login", state }]} initialIndex={1}>
+    <MemoryRouter initialEntries={["/", { pathname: "/login", search, state }]} initialIndex={1}>
       <Routes>
         <Route path="/login" element={<LoginForm />} />
         <Route path="*" element={<Where />} />
@@ -51,6 +51,20 @@ describe("LoginForm", () => {
     renderLogin({ from: "/scans/22/results" });
     await signIn();
     await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/scans/22/results"));
+  });
+
+  it("returns to the ?from page after a session-expiry bounce", async () => {
+    login.mockResolvedValueOnce(undefined);
+    renderLogin(undefined, "?from=%2Fscans%2F22%2Fruns");
+    await signIn();
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent("/scans/22/runs"));
+  });
+
+  it("ignores an off-site ?from and goes home", async () => {
+    login.mockResolvedValueOnce(undefined);
+    renderLogin(undefined, "?from=%2F%2Fevil.com");
+    await signIn();
+    await waitFor(() => expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/));
   });
 
   it("replaces the login entry, so back doesn't return to the login form", async () => {
