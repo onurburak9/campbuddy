@@ -54,4 +54,37 @@ describe("FeedbackWidget", () => {
     await userEvent.type(screen.getByRole("textbox"), "x");
     expect(screen.getByRole("button", { name: /^send$/i })).not.toBeDisabled();
   });
+
+  it("renders the dialog in <body>, outside a transformed sidebar that would trap it", async () => {
+    render(
+      <MemoryRouter>
+        <nav data-testid="rail" style={{ transform: "translateX(0)" }}>
+          <FeedbackWidget />
+        </nav>
+      </MemoryRouter>
+    );
+    await userEvent.click(screen.getByRole("button", { name: /send feedback/i }));
+    const dialog = screen.getByRole("dialog", { name: "Send feedback" });
+    expect(dialog).toHaveAttribute("aria-modal", "true");
+    expect(screen.getByTestId("rail")).not.toContainElement(dialog);
+    expect(document.body).toContainElement(dialog);
+  });
+
+  it("starts in the message box, and Escape closes it and returns focus to the button", async () => {
+    renderWidget();
+    const trigger = screen.getByRole("button", { name: /send feedback/i });
+    await userEvent.click(trigger);
+    expect(screen.getByRole("textbox", { name: "Your feedback" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(trigger).toHaveFocus();
+  });
+
+  it("closes when the shaded backdrop is clicked", async () => {
+    renderWidget();
+    await userEvent.click(screen.getByRole("button", { name: /send feedback/i }));
+    await userEvent.click(screen.getByTestId("feedback-backdrop"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
 });
+
