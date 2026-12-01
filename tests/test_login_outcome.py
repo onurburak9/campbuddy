@@ -281,3 +281,21 @@ def test_nested_names_are_kept_for_the_local_file_only():
 @pytest.mark.parametrize("body", ["", None, "not json", "[1,2]"])
 def test_unparseable_replies_have_an_empty_shape(body):
     assert lo.reply_shape(body) == {"keys": [], "flags": [], "nested": {}}
+
+
+# --------------------------------------------------------------------------
+# has_verification_notice — the Grafana-safe reduction of the modal's text
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "Additional Verification Required We weren't able to verify that you're human just yet.",
+    "Please complete the reCAPTCHA challenge below and try again.",
+    "we weren’t able to verify that you’re human",  # curly apostrophe
+])
+def test_the_recreation_gov_notice_is_recognised(text):
+    assert lo.has_verification_notice(text) is True
+
+
+@pytest.mark.parametrize("text", ["", None, "Log In to Recreation.gov Email Password"])
+def test_an_ordinary_modal_is_not_a_notice(text):
+    assert lo.has_verification_notice(text) is False
