@@ -15,6 +15,12 @@ function renderWidget(path = "/scans/12") {
 }
 
 describe("FeedbackWidget", () => {
+  it("warns that feedback is posted publicly without the user's email", async () => {
+    renderWidget();
+    await userEvent.click(screen.getByRole("button", { name: /send feedback/i }));
+    expect(screen.getByText(/public github issue tracker without your email/i)).toBeInTheDocument();
+  });
+
   it("submits the current page path and message, then shows a success state", async () => {
     let body: unknown;
     server.use(

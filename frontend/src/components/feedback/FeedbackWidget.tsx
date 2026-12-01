@@ -81,6 +81,9 @@ export function FeedbackWidget({ className = "flex h-8 w-8" }: { className?: str
                     "dark:border-[#222] dark:bg-[#1A1A1A] dark:text-[#EEE]"
                   )}
                 />
+                <p className="mt-1 text-xs text-stone-500 dark:text-[#888]">
+                  Posted to our public GitHub issue tracker without your email. Please don’t include personal details.
+                </p>
                 {status === "error" && (
                   <p className="mt-1 text-sm text-[#DC2626]">Couldn't send feedback, try again.</p>
                 )}

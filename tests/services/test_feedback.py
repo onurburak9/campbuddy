@@ -33,9 +33,20 @@ def test_submit_feedback_creates_github_issue_on_success(mocker):
     assert args[1] == "ghp_token"
     assert kwargs["labels"] == ["feedback"]
     assert "/scans/12" in args[3]
-    assert "alice@example.com" in args[3]
+    assert "user_id=7" in args[3]
     assert "Button does nothing" in args[3]
     send_email.assert_not_called()
+
+
+def test_submit_feedback_never_puts_the_email_in_the_github_issue(mocker):
+    # The feedback repo is public: the issue must identify the user by id only.
+    create_issue = mocker.patch("core.services.feedback.github_client.create_issue", return_value={"number": 1})
+    submit_feedback(make_user(), "/scans/12", "Button does nothing", make_settings())
+    args, _ = create_issue.call_args
+    title, body = args[2], args[3]
+    assert "alice@example.com" not in title
+    assert "alice@example.com" not in body
+    assert "7" in title
 
 
 def test_submit_feedback_falls_back_to_email_on_github_failure(mocker):
