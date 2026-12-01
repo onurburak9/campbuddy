@@ -128,6 +128,12 @@ test.describe("scan wizard — quick-pick date templates", () => {
   });
 
   test("a template satisfies the future-window guard and creates the scan", async ({ page }) => {
+    // Use next month, not the default current one: the current month's window
+    // starts today, so on its last day it's 1 night, shorter than the template's
+    // 2 nights, and the wizard (correctly) refuses to advance.
+    const monthSelect = page.getByLabel("Month");
+    const nextMonth = await monthSelect.locator("option").nth(1).getAttribute("value");
+    await monthSelect.selectOption(nextMonth!);
     await page.getByRole("button", { name: /^Weekends in / }).click();
     await page.getByRole("button", { name: "Next →" }).click();
 
