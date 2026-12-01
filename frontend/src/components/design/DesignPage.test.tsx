@@ -2,6 +2,10 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
+
+// Signed out, so the only Dashboard link is the top bar sample's. Signed-in nav: LandingNav.test.
+vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ isAuthenticated: false, isLoading: false }) }));
+
 import { DesignPage } from "./DesignPage";
 import { TOKEN_GROUPS } from "../../styles/tokens";
 
@@ -87,7 +91,12 @@ describe("DesignPage", () => {
     renderAt();
     const brandLinks = screen.getAllByRole("link", { name: "CampBuddy" });
     brandLinks.forEach((a) => expect(a).toHaveAttribute("href", "/"));
-    expect(screen.getByRole("link", { name: "Dashboard" })).toHaveClass("rounded-full", "bg-chip");
+    const dashboard = screen.getByRole("link", { name: "Dashboard" });
+    expect(dashboard).toHaveClass("rounded-full", "bg-chip");
+    // Logged in, "/" is the dashboard, so How it works would lead nowhere.
+    const loggedIn = dashboard.parentElement as HTMLElement;
+    expect(within(loggedIn).queryByRole("link", { name: "How it works" })).toBeNull();
+    expect(within(loggedIn).queryByRole("link", { name: "Log in" })).toBeNull();
   });
 
   it("states the rules in plain words", () => {

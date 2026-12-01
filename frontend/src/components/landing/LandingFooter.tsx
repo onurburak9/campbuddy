@@ -1,8 +1,10 @@
 import { Link } from "react-router-dom";
 import { COMPANY, FOOTER } from "./content";
 import { TentGlyph } from "../ui/icons";
+import { useVisitor } from "./visitor";
 
 export function LandingFooter() {
+  const visitor = useVisitor();
   return (
     <footer className="border-t" style={{ borderColor: "var(--chipline)" }}>
       <div className="lp-soft mx-auto flex max-w-5xl flex-col gap-5 px-[18px] py-10 text-sm md:flex-row md:items-center md:px-7">
@@ -17,7 +19,8 @@ export function LandingFooter() {
           <a href={`mailto:${COMPANY.email}`} className="hover:underline">{COMPANY.email}</a>
           <Link to="/privacy" className="hover:underline">Privacy</Link>
           <Link to="/design" className="hover:underline">Design</Link>
-          <Link to="/login" className="hover:underline">Log in</Link>
+          {visitor === "signed-out" && <Link to="/login" className="hover:underline">Log in</Link>}
+          {visitor === "signed-in" && <Link to="/" className="hover:underline">Dashboard</Link>}
           <span>© {new Date().getFullYear()} {COMPANY.name}</span>
         </nav>
       </div>
