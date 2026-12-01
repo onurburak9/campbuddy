@@ -177,7 +177,7 @@ export function WindowRangePicker({
               <Button type="button" variant="ghost" size="sm" onClick={onRemove}>
                 Remove window
               </Button>
-              <Button type="button" size="sm" onClick={() => setOpen(false)}>
+              <Button type="button" variant="chip" size="sm" onClick={() => setOpen(false)}>
                 Done
               </Button>
             </div>

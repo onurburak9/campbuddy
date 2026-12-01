@@ -66,6 +66,7 @@ describe("DesignPage", () => {
       expect(primitives.getByRole("textbox", { name: "Email" })).toBeInTheDocument();
       expect(primitives.getByRole("combobox", { name: "Nights" })).toBeInTheDocument();
       expect(primitives.getByRole("textbox", { name: "Telegram chat id" })).toHaveAttribute("aria-invalid", "true");
+      for (const icon of ["TentGlyph", "SunIcon", "MoonIcon"]) expect(primitives.getByText(icon)).toBeInTheDocument();
     }
   });
 

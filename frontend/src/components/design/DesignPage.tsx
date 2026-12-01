@@ -271,6 +271,18 @@ function PrimitiveSamples({ idPrefix }: { idPrefix: string }) {
           onChange={setEquipment}
         />
       </Sample>
+      <Sample label="Icons">
+        {[
+          { name: "TentGlyph", Icon: TentGlyph },
+          { name: "SunIcon", Icon: SunIcon },
+          { name: "MoonIcon", Icon: MoonIcon },
+        ].map(({ name, Icon }) => (
+          <span key={name} className="inline-flex items-center gap-1.5 text-[13px] text-soft">
+            <Icon className="h-5 w-5 text-ink" />
+            <span className="font-code text-[11px]">{name}</span>
+          </span>
+        ))}
+      </Sample>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input label="Email" defaultValue="camper@example.com" />
         <Select
