@@ -11,6 +11,7 @@ vi.mock("../../api/search", () => ({
     resolveRecreationAreas: vi.fn().mockResolvedValue([]),
     resolveCampgrounds: vi.fn().mockResolvedValue([]),
     resolveCampsites: vi.fn().mockResolvedValue([]),
+    coverage: vi.fn().mockResolvedValue([]),
   },
 }));
 

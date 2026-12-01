@@ -162,6 +162,61 @@ def test_horse_combined_with_native_equipment_type(mocker):
     assert result == [horse_site]
 
 
+@pytest.mark.parametrize("use_type", ["Day", "day", "DAY"])
+def test_day_use_sites_dropped(mocker, use_type):
+    # Recreation.gov lists picnic areas (e.g. Pinecrest Day Use Area, 118995) as
+    # reservable Campgrounds; their sites report type_of_use "Day" and camply
+    # returns them as available like any other site.
+    day_site = MagicMock(campsite_use_type=use_type)
+    overnight_site = MagicMock(campsite_use_type="Overnight")
+    mock_search = MagicMock()
+    mock_search.get_matching_campsites.return_value = [day_site, overnight_site]
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    result = check_availability(make_scan())
+
+    assert result == [overnight_site]
+
+
+def test_sites_missing_use_type_kept(mocker):
+    unknown_site = MagicMock(campsite_use_type=None)
+    mock_search = MagicMock()
+    mock_search.get_matching_campsites.return_value = [unknown_site]
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    result = check_availability(make_scan())
+
+    assert result == [unknown_site]
+
+
+def test_day_use_filter_applies_with_horse_filter(mocker):
+    horse = [SimpleNamespace(equipment_name="Horse", max_length=0.0)]
+    day_horse_site = MagicMock(campsite_use_type="Day", permitted_equipment=horse)
+    overnight_horse_site = MagicMock(campsite_use_type="Overnight", permitted_equipment=horse)
+    mock_search = MagicMock()
+    mock_search.get_matching_campsites.return_value = [day_horse_site, overnight_horse_site]
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    result = check_availability(make_scan(equipment_types=["horse"]))
+
+    assert result == [overnight_horse_site]
+
+
+def test_dropped_day_use_sites_logged(mocker, caplog):
+    mock_search = MagicMock()
+    mock_search.get_matching_campsites.return_value = [
+        MagicMock(campsite_use_type="Day"),
+        MagicMock(campsite_use_type="Day"),
+        MagicMock(campsite_use_type="Overnight"),
+    ]
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    with caplog.at_level("INFO", logger="core.availability"):
+        check_availability(make_scan())
+
+    assert "dropped 2 day-use site(s)" in caplog.text
+
+
 def test_unsupported_provider_raises():
     with pytest.raises(ValueError, match="Unsupported provider"):
         check_availability(make_scan(provider="UnknownProvider"))
@@ -205,3 +260,60 @@ def test_returns_empty_without_calling_provider_when_all_windows_expired(mocker)
 
     assert check_availability(scan) == []
     mock_cls.assert_not_called()
+
+
+def test_logs_resolved_campground_ids(mocker, caplog):
+    mock_search = MagicMock()
+    mock_search.campgrounds = [SimpleNamespace(facility_id=232450), SimpleNamespace(facility_id=232447)]
+    mock_search.get_matching_campsites.return_value = []
+    patch_provider(mocker, MagicMock(return_value=mock_search))
+
+    with caplog.at_level("INFO", logger="core.availability"):
+        check_availability(make_scan())
+
+    assert "Scan 1: polling 2 campground(s): 232447,232450" in caplog.text
+
+
+# --- camply contract ----------------------------------------------------------
+# The wizard's coverage summary (frontend/src/lib/coverage.ts) mirrors how camply
+# picks what to poll. If a camply upgrade changes any of this, these fail.
+
+from camply.containers import CampgroundFacility, SearchWindow
+from camply.search import SearchRecreationDotGov
+
+
+def _facility(facility_id):
+    return CampgroundFacility(
+        facility_name=f"Campground {facility_id}", recreation_area="Area", facility_id=facility_id,
+        recreation_area_id=1,
+    )
+
+
+@pytest.fixture
+def camply_resolvers(mocker):
+    return {
+        "campsites": mocker.patch.object(SearchRecreationDotGov, "_get_campgrounds_by_campsite_id", return_value=[_facility(1)]),
+        "campgrounds": mocker.patch.object(SearchRecreationDotGov, "_get_campgrounds_by_campground_id", return_value=[_facility(2)]),
+        "areas": mocker.patch.object(SearchRecreationDotGov, "_get_campgrounds_by_recreation_area_id", return_value=[_facility(3), _facility(3)]),
+    }
+
+
+def _camply_search(**targets):
+    return SearchRecreationDotGov(search_window=SearchWindow(start_date=FUTURE_START, end_date=FUTURE_END), **targets)
+
+
+@pytest.mark.parametrize("targets, used", [
+    ({"recreation_area": [1076], "campgrounds": [232447], "campsites": [88]}, "campsites"),
+    ({"recreation_area": [1076], "campgrounds": [232447]}, "campgrounds"),
+    ({"campgrounds": [232447], "campsites": [88]}, "campsites"),
+    ({"recreation_area": [1076]}, "areas"),
+])
+def test_camply_polls_only_the_most_specific_level(camply_resolvers, targets, used):
+    _camply_search(**targets)
+    for level, resolver in camply_resolvers.items():
+        assert resolver.called is (level == used), level
+
+
+def test_camply_dedupes_campgrounds_across_areas(camply_resolvers):
+    search = _camply_search(recreation_area=[1076, 2991])
+    assert [c.facility_id for c in search.campgrounds] == [3]

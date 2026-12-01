@@ -4,6 +4,7 @@ from core.events import (
     REASON_NO_REDIRECT,
     REASON_OVER_CAP,
     REASON_SIDECAR_ERROR,
+    REASON_SIDECAR_TIMEOUT,
     REASON_SIDECAR_UNAVAILABLE,
     REASON_UNKNOWN,
     cart_add_event,
@@ -121,6 +122,7 @@ def test_reason_codes_are_all_label_safe():
     """No spaces or quotes — these become Grafana/Prometheus label values."""
     for reason in (REASON_BUTTON_DISABLED, REASON_LOGIN_FAILED, REASON_NO_REDIRECT,
                    REASON_OVER_CAP, REASON_SIDECAR_ERROR, REASON_SIDECAR_UNAVAILABLE,
+                   REASON_SIDECAR_TIMEOUT,
                    REASON_UNKNOWN):
         assert reason == reason.strip()
         assert " " not in reason and '"' not in reason
@@ -162,3 +164,14 @@ def test_unexpected_login_details_are_bucketed_as_unknown():
 
 def test_absent_login_detail_stays_absent():
     assert login_detail_label(None) is None
+
+
+def test_an_app_side_http_timeout_has_its_own_reason():
+    """httpx renders a read timeout as "timed out"; it used to land in unknown."""
+    from core.events import REASON_SIDECAR_TIMEOUT
+    assert classify_cart_error("timed out") == REASON_SIDECAR_TIMEOUT
+
+
+def test_a_playwright_timeout_is_not_mistaken_for_the_app_timing_out():
+    error = "Page.wait_for_selector: Timeout 45000ms exceeded. waiting for button[aria-label^='User:']"
+    assert classify_cart_error(error) == REASON_LOGIN_FAILED

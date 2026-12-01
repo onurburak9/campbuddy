@@ -31,6 +31,18 @@ def active_windows(search_windows: list[dict]) -> list[dict]:
     return [w for w in search_windows if not _is_expired(w)]
 
 
+# Recreation.gov lists some picnic areas (e.g. Pinecrest Day Use Area, 118995)
+# as reservable Campgrounds, so camply polls them, and it doesn't filter on
+# site type. Their sites report type_of_use "Day" (overnight sites report
+# "Overnight") and would otherwise come back as available campsites.
+DAY_USE_TYPE = "day"
+
+
+def _is_day_use(site) -> bool:
+    use_type = getattr(site, "campsite_use_type", None)
+    return isinstance(use_type, str) and use_type.strip().lower() == DAY_USE_TYPE
+
+
 def _permits_horse(site) -> bool:
     permitted = getattr(site, "permitted_equipment", None) or []
     return any(
@@ -77,7 +89,24 @@ def check_availability(scan) -> list:
     if camply_equipment:
         kwargs["equipment"] = [(name, None) for name in camply_equipment]
 
-    sites = cls(**kwargs).get_matching_campsites(continuous=False)
+    search = cls(**kwargs)
+    # camply has now resolved the targets to the campgrounds it will poll (most
+    # specific level only, deduplicated). Logged so the wizard's coverage count
+    # can be checked against what actually ran.
+    campground_ids = sorted(str(c.facility_id) for c in (getattr(search, "campgrounds", None) or []))
+    logger.info(
+        "Scan %s: polling %d campground(s): %s",
+        getattr(scan, "id", "?"), len(campground_ids), ",".join(campground_ids),
+    )
+    sites = search.get_matching_campsites(continuous=False)
+
+    overnight_sites = [site for site in sites if not _is_day_use(site)]
+    if len(overnight_sites) < len(sites):
+        logger.info(
+            "Scan %s: dropped %d day-use site(s)",
+            getattr(scan, "id", "?"), len(sites) - len(overnight_sites),
+        )
+    sites = overnight_sites
 
     if HORSE_EQUIPMENT in equipment_types:
         sites = [site for site in sites if _permits_horse(site)]

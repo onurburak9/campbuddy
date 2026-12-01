@@ -227,3 +227,75 @@ def test_the_previous_app_release_still_reads_these_as_login_failures(failure):
     """The old classifier checks "log in" before "http " — a message without
     "log in" would be logged as sidecar_error or unknown."""
     assert _classifier_deployed_before_login_detail(str(failure)) == "login_failed"
+
+
+# --------------------------------------------------------------------------
+# reply_shape — what a 200 says about the sign-in, without its contents
+# --------------------------------------------------------------------------
+
+SUCCESS_REPLY = json.dumps({
+    "access_token": "eyJhbGciOi.PAYLOAD.SIG",
+    "account": {"email": "camper@example.com", "x_flag": True, "pass_holder": True},
+    "prompt_mfa": True,
+    "requires_verification": False,
+})
+
+
+def test_top_level_key_names_are_reported():
+    assert lo.reply_shape(SUCCESS_REPLY)["keys"] == [
+        "access_token", "account", "prompt_mfa", "requires_verification"]
+
+
+def test_only_true_auth_flow_flags_are_reported():
+    assert lo.reply_shape(SUCCESS_REPLY)["flags"] == ["prompt_mfa"]
+
+
+def test_flags_about_the_person_inside_the_account_object_are_never_reported():
+    """A one-bit flag like pass_holder is still personal data."""
+    shape = lo.reply_shape(SUCCESS_REPLY)
+    assert "x_flag" not in shape["flags"] and "pass_holder" not in shape["flags"]
+
+
+def test_top_level_true_flags_that_are_not_auth_related_are_not_reported():
+    shape = lo.reply_shape(json.dumps({"is_senior": True, "mfa_required": True}))
+    assert shape["flags"] == ["mfa_required"]
+
+
+def test_no_value_from_the_reply_survives_in_the_shape():
+    flat = json.dumps(lo.reply_shape(SUCCESS_REPLY))
+    assert "eyJhbGciOi" not in flat
+    assert "camper@example.com" not in flat
+
+
+def test_keys_that_are_not_identifier_shaped_are_dropped():
+    """A map keyed by data (an email, an id with spaces) must not leak its keys."""
+    shape = lo.reply_shape(json.dumps({"camper@example.com": 1, "ok": True, "has space": 1}))
+    assert shape["keys"] == ["ok"]
+
+
+def test_nested_names_are_kept_for_the_local_file_only():
+    nested = lo.reply_shape(SUCCESS_REPLY)["nested"]
+    assert nested["account"] == ["email", "pass_holder", "x_flag"]
+
+
+@pytest.mark.parametrize("body", ["", None, "not json", "[1,2]"])
+def test_unparseable_replies_have_an_empty_shape(body):
+    assert lo.reply_shape(body) == {"keys": [], "flags": [], "nested": {}}
+
+
+# --------------------------------------------------------------------------
+# has_verification_notice — the Grafana-safe reduction of the modal's text
+# --------------------------------------------------------------------------
+
+@pytest.mark.parametrize("text", [
+    "Additional Verification Required We weren't able to verify that you're human just yet.",
+    "Please complete the reCAPTCHA challenge below and try again.",
+    "we weren’t able to verify that you’re human",  # curly apostrophe
+])
+def test_the_recreation_gov_notice_is_recognised(text):
+    assert lo.has_verification_notice(text) is True
+
+
+@pytest.mark.parametrize("text", ["", None, "Log In to Recreation.gov Email Password"])
+def test_an_ordinary_modal_is_not_a_notice(text):
+    assert lo.has_verification_notice(text) is False

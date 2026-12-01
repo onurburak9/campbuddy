@@ -10,6 +10,7 @@ def clear_caches():
     search.search_recreation_areas.cache_clear()
     search._search_campgrounds_cached.cache_clear()
     search._list_campsites_cached.cache_clear()
+    search._coverage_for_area.cache_clear()
     yield
 
 
@@ -245,3 +246,125 @@ def test_resolve_campsites_skips_failed_ids(mock_provider):
     results = search.resolve_campsites([1, 999])
     assert len(results) == 1
     assert results[0]["id"] == 1
+
+
+# --- Recreation Area coverage -------------------------------------------------
+# Fixtures are trimmed recordings of RIDB /recareas/{id}/facilities?full=true
+# (30 Nov 2026). Coverage must split them with camply's own filter, so these
+# tests mock only the fetch and let the real camply classmethods run.
+
+import json
+from pathlib import Path
+
+FIXTURES = Path(__file__).resolve().parent.parent / "fixtures"
+
+
+def load_facilities(rec_area_id):
+    return json.loads((FIXTURES / f"ridb_recarea_{rec_area_id}_facilities.json").read_text())
+
+
+@pytest.fixture
+def ridb_fixture(mock_provider):
+    def fetch(path, params):
+        rec_area_id = int(path.split("/")[1])
+        return load_facilities(rec_area_id)
+    mock_provider._ridb_get_paginate.side_effect = fetch
+    return mock_provider
+
+
+def test_coverage_splits_stanislaus_like_camply(ridb_fixture):
+    [area] = search.recreation_area_coverage([1076])
+    covered_ids = {c["id"] for c in area["covered"]}
+    not_monitored_ids = {c["id"] for c in area["not_monitored"]}
+
+    assert area["rec_area_id"] == 1076
+    assert len(area["covered"]) == 21
+    assert len(area["not_monitored"]) == 25
+    assert 118995 in covered_ids            # Pinecrest Day Use Area: passes camply's filter, so it is polled
+    assert 245558 in not_monitored_ids      # Dardanelle: first-come-first-served
+    assert covered_ids.isdisjoint(not_monitored_ids)
+
+
+def test_coverage_drops_rows_with_no_location(ridb_fixture):
+    [area] = search.recreation_area_coverage([1076])
+    listed = {c["id"] for c in area["covered"] + area["not_monitored"]}
+    # Umbrella rows such as "Mi Wok Ranger District Campgrounds" have latitude 0.
+    assert {245543, 245562, 251777}.isdisjoint(listed)
+
+
+def test_coverage_covered_matches_camply_expansion(ridb_fixture):
+    from camply import RecreationDotGov
+    raw = load_facilities(1073)
+    expected = {
+        int(RecreationDotGov.process_facilities_responses(facility=f)[1].facility_id)
+        for f in RecreationDotGov._filter_facilities_responses(responses=raw)
+    }
+    [area] = search.recreation_area_coverage([1073])
+    assert {c["id"] for c in area["covered"]} == expected
+    assert len(area["covered"]) == 51
+    assert len(area["not_monitored"]) == 10
+
+
+def test_coverage_reports_why_a_campground_is_not_monitored(ridb_fixture):
+    [area] = search.recreation_area_coverage([1076])
+    assert {c["reason"] for c in area["not_monitored"]} == {"not_reservable"}
+
+
+def test_coverage_lists_are_sorted_by_name(ridb_fixture):
+    [area] = search.recreation_area_coverage([1076])
+    for key in ("covered", "not_monitored"):
+        names = [c["name"] for c in area[key]]
+        assert names == sorted(names, key=str.lower)
+
+
+def test_coverage_returns_one_entry_per_unique_area_in_request_order(ridb_fixture):
+    result = search.recreation_area_coverage([1073, 1076, 1073])
+    assert [a["rec_area_id"] for a in result] == [1073, 1076]
+
+
+def test_coverage_fetches_each_area_with_fresh_params(ridb_fixture):
+    search.recreation_area_coverage([1076, 1073])
+    calls = ridb_fixture._ridb_get_paginate.call_args_list
+    assert [c.kwargs["path"] for c in calls] == ["recareas/1076/facilities", "recareas/1073/facilities"]
+    assert all(c.kwargs["params"] == {"full": "true"} for c in calls)
+    assert calls[0].kwargs["params"] is not calls[1].kwargs["params"]
+
+
+def test_coverage_is_cached_per_area(ridb_fixture):
+    search.recreation_area_coverage([1076])
+    search.recreation_area_coverage([1076, 1073])
+    assert ridb_fixture._ridb_get_paginate.call_count == 2
+
+
+def test_coverage_cache_expires_after_a_day(mocker, ridb_fixture):
+    clock = mocker.patch("core.services.search.time.time", return_value=1_000_000.0)
+    search.recreation_area_coverage([1076])
+    clock.return_value = 1_000_000.0 + search.SEARCH_CACHE_TTL_SECONDS
+    search.recreation_area_coverage([1076])
+    assert ridb_fixture._ridb_get_paginate.call_count == 2
+
+
+def test_coverage_wraps_upstream_failure(mock_provider):
+    mock_provider._ridb_get_paginate.side_effect = ConnectionError("RIDB is down")
+    with pytest.raises(UpstreamError):
+        search.recreation_area_coverage([1076])
+
+
+def test_coverage_skips_rows_with_non_numeric_ids(mock_provider):
+    rows = load_facilities(1076) + [{
+        "FacilityID": "TP2648", "FacilityName": "Odd Row", "FacilityTypeDescription": "Campground",
+        "Enabled": True, "Reservable": False, "FacilityLatitude": 38.0, "FacilityLongitude": -120.0,
+        "ParentRecAreaID": 1076, "FACILITYADDRESS": [], "RECAREA": [], "ORGANIZATION": [],
+    }]
+    mock_provider._ridb_get_paginate.return_value = rows
+    [area] = search.recreation_area_coverage([1076])
+    assert len(area["not_monitored"]) == 25
+
+
+def test_search_campgrounds_cache_expires_after_a_day(mocker, mock_provider):
+    mock_provider.find_campgrounds.return_value = [make_facility()]
+    clock = mocker.patch("core.services.search.time.time", return_value=1_000_000.0)
+    search.search_campgrounds(None, [2991])
+    clock.return_value = 1_000_000.0 + search.SEARCH_CACHE_TTL_SECONDS
+    search.search_campgrounds(None, [2991])
+    assert mock_provider.find_campgrounds.call_count == 2

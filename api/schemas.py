@@ -288,6 +288,21 @@ class CampgroundResult(BaseModel):
     recreation_area_id: int
 
 
+class CoverageCampground(BaseModel):
+    id: int
+    name: str
+
+
+class NotMonitoredCampground(CoverageCampground):
+    reason: str  # "not_reservable" | "disabled"
+
+
+class RecreationAreaCoverage(BaseModel):
+    rec_area_id: int
+    covered: List[CoverageCampground]
+    not_monitored: List[NotMonitoredCampground]
+
+
 class CampsiteResult(BaseModel):
     id: int
     name: str

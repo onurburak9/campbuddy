@@ -112,6 +112,56 @@ def auth_error_text(body: str | None) -> str | None:
     return None
 
 
+# Top-level boolean keys worth reporting: they describe the sign-in flow
+# (an MFA prompt, a required verification), not the person. Flags about the
+# person (pass types, status) are personal data even at one bit, so nested
+# objects such as `account` are never descended into for Grafana.
+_AUTH_FLOW_FLAG = re.compile(r"mfa|2fa|otp|challenge|verif|prompt|lock|captcha|required", re.I)
+_IDENTIFIER = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,39}$")
+_MAX_KEYS = 15
+
+
+def _names(obj: dict) -> list[str]:
+    return sorted(k for k in obj if isinstance(k, str) and _IDENTIFIER.match(k))[:_MAX_KEYS]
+
+
+def reply_shape(body: str | None) -> dict:
+    """What an auth reply looks like, never what it contains.
+
+    `keys` and `flags` are safe for Grafana: identifier-shaped top-level key
+    names, and the top-level auth-flow booleans that are true. `nested` (key
+    names one level down) is for the local debug file only.
+    """
+    shape = {"keys": [], "flags": [], "nested": {}}
+    if not body:
+        return shape
+    try:
+        data = json.loads(body)
+    except (ValueError, TypeError):
+        return shape
+    if not isinstance(data, dict):
+        return shape
+    shape["keys"] = _names(data)
+    shape["flags"] = [k for k in shape["keys"]
+                      if data[k] is True and _AUTH_FLOW_FLAG.search(k)]
+    shape["nested"] = {k: _names(data[k]) for k in shape["keys"]
+                       if isinstance(data[k], dict)}
+    return shape
+
+
+# Recreation.gov's fallback after a low reCAPTCHA score (scan 25, Dec 1):
+# "Additional Verification Required — We weren't able to verify that you're
+# human just yet. Please complete the reCAPTCHA challenge below and try again."
+_VERIFICATION_NOTICE = re.compile(
+    r"verify that you.re human|recaptcha challenge|additional verification", re.I)
+
+
+def has_verification_notice(modal_text: str | None) -> bool:
+    """Grafana-safe reduction of the modal's text: the text itself (which
+    shows the typed email) stays in the local debug file."""
+    return bool(modal_text) and bool(_VERIFICATION_NOTICE.search(modal_text))
+
+
 class LoginFailed(Exception):
     """A sign-in that did not reach the logged-in state, with its cause."""
 

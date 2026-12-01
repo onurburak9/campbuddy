@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 import { http, HttpResponse } from "msw";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -13,6 +13,12 @@ vi.mock("../../contexts/AuthContext", () => ({
 
 import { ScanDetailPanel } from "./ScanDetailPanel";
 import type { Scan } from "../../types/index";
+
+// Recreation Area coverage (GET /search/recreation-areas/coverage) is fetched
+// by the scan form and Configuration card; these tests don't exercise it.
+beforeEach(() => {
+  server.use(http.get("/api/v1/search/recreation-areas/coverage", () => HttpResponse.json([])));
+});
 
 const scan4: Scan = {
   id: 4, user_id: 1, provider: "RecreationDotGov", name: "Sequioa", status: "active",

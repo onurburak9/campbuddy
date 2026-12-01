@@ -306,3 +306,10 @@ def test_reset_password_short_password_returns_422(client, user_in_db):
         token = create_password_reset_token(db, "user@example.com")
     resp = client.post("/api/v1/auth/reset-password", json={"token": token, "password": "short"})
     assert resp.status_code == 422
+
+
+def test_failed_login_logs_do_not_carry_the_full_email(client, caplog):
+    caplog.set_level("WARNING", logger="api.routes.auth")
+    client.post("/api/v1/auth/login", json={"email": "nobody@example.com", "password": "wrong-password"})
+    assert "nobody@example.com" not in caplog.text
+    assert "n***@example.com" in caplog.text

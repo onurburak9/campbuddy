@@ -93,7 +93,9 @@ event=cart_add result=skipped scan_id=12 reason=over_cap capped=5 found=69
 Reason codes: `button_disabled` (already held or unbookable), `no_redirect`
 (click didn't reach order details), `login_failed` (Recreation.gov rejected
 the sign-in), `no_credentials` (auto_book on but the account has no stored
-Recreation.gov login), `sidecar_unavailable`, `sidecar_error`, `over_cap`,
+Recreation.gov login), `sidecar_unavailable`, `sidecar_error`,
+`sidecar_timeout` (the app's HTTP call expired before the sidecar answered;
+the sidecar's `recgov_login` line still has the sign-in detail), `over_cap`,
 `unknown`.
 Keep this set small — it is used as a Grafana label. The full message lives in
 the `error` field and in `scan_results.cart_error`.
@@ -130,12 +132,18 @@ sign-in attempt. It watches the reply from Recreation.gov's auth endpoint
 rejection. That turns a 45s selector timeout into an answer within a few
 seconds.
 
-Example lines, from a real-Chromium run of `_login` against stubbed
-Recreation.gov routes (not production):
+The first production line (scan 24, Dec 1), from before the fields below
+the table were added:
 
 ```
-event=recgov_login result=failure login_detail=challenge_required auth_status=400 unmatched_auth_posts=0 duration_ms=2643 browser=chromium/147.0.7727.15 auth_error="additional challenge required"
-event=recgov_login result=success auth_status=200 unmatched_auth_posts=0 duration_ms=1550 browser=chromium/147.0.7727.15
+event=recgov_login result=failure login_detail=no_logged_in_marker auth_status=200 unmatched_auth_posts=0 duration_ms=90403 browser=chromium/147.0.7727.15
+```
+
+A failure line now looks like this one, from a real-Chromium run against
+stubbed routes (not production):
+
+```
+event=recgov_login result=failure login_detail=no_logged_in_marker auth_status=200 auth_replies=1 unmatched_auth_posts=0 auth_flags=prompt_mfa auth_keys=access_token,account,prompt_mfa duration_ms=8636 form_ms=32 submit_ms=6066 browser=chromium/147.0.7727.15 inner_width=1440 url_path=/log-in modal_open=false artifact=20261201T064039Z-fc8fd0
 ```
 
 | `login_detail` | Meaning | Next step |
@@ -148,10 +156,21 @@ event=recgov_login result=success auth_status=200 unmatched_auth_posts=0 duratio
 | `edge_block` | the login page itself was a WAF/block page | source IP / edge |
 | `unknown` | navigation or other unexpected error; `error_type` names the exception | sidecar logs around the same timestamp |
 
-`auth_error` is the server's error text from a 4xx/5xx reply only: email
-addresses are masked and it is capped at 200 chars. Nothing at all is read
-from a 2xx reply, which carries a JWT and the account object. The same detail is attached to the app's
-`cart_add` event (`login_detail`, `login_status`) and to
+| Field | Notes |
+|-------|-------|
+| `auth_status`, `auth_replies` | status of the last auth reply, and how many there were |
+| `auth_error` | server error text from a 4xx/5xx reply only; emails masked, capped at 200 chars |
+| `auth_keys` | top-level key names of the auth reply (a token reply vs. a challenge reply look different) |
+| `auth_flags` | top-level **auth-flow** booleans that are true, e.g. `prompt_mfa`. Nothing from nested objects such as `account`: flags about the person are personal data even at one bit |
+| `form_ms`, `submit_ms`, `duration_ms` | time to the rendered form, time from submit to giving up, total |
+| `inner_width`, `url_path`, `modal_open` | on failure: viewport width (in the narrow layout the account button moves into the Navigation Menu, so a small width would explain a missing marker), path (no query), whether the login modal was still open |
+| `verification_notice` | on failure: `true` when the modal shows Recreation.gov's "Additional Verification Required … verify that you're human … complete the reCAPTCHA challenge" notice. Only this boolean is shipped; the modal's text (which shows the typed email) stays in the local facts file |
+| `captcha_widget` | on failure: `rendered` if a visible reCAPTCHA iframe is on the page, `absent` otherwise. After a 4xx the sidecar waits `CHALLENGE_SETTLE_MS` (5s) before capturing so the widget has time to draw |
+| `artifact` | on failure: session id of the [local debug files](#seeing-what-the-browser-showed), present only if they were written |
+
+No values are read from a 2xx reply, which carries a JWT and the account
+object. Only its key names and auth-flow flags are taken. The detail is also
+attached to the app's `cart_add` event (`login_detail`, `login_status`) and to
 `scan_results.cart_error`.
 
 ```logql
@@ -172,6 +191,58 @@ sum(count_over_time({container="campbuddy-playwright-1"} | logfmt | event="recgo
 The sidecar logs with the same `time LEVEL logger — message` format as the
 app. Python's default `LEVEL:logger:message` would glue `event` onto the
 logger name, and `| logfmt` would never match `event="recgov_login"`.
+
+### Seeing what the browser showed
+
+Grafana says *that* a sign-in failed. The debug files say what the page looked
+like. They live **on the droplet only**, in `./data/debug` (mounted at
+`/app/debug` in the sidecar). They can show the account holder's name and a
+trace holds session cookies, so never paste them into issues or chats.
+
+| File | When | Contents |
+|------|------|----------|
+| `<artifact>-login.png` | every failed sign-in | viewport screenshot at the moment we gave up (full-page captures resized the page and timed out on the 1-vCPU VPS) |
+| `<artifact>-login.json` | every failed sign-in | the login modal's own text (`modal_text`: the verification notice shows up here), header button labels, dialog/heading text, `method path status` of every recreation.gov API call and page navigation after submit (no query strings, no bodies), the auth reply's key names, timings |
+| `<artifact>.webm` | opt-in `video` | video of the whole session. The email is visible being typed; the password shows as dots |
+| `<artifact>-trace.zip` | opt-in `trace` | Playwright trace (DOM snapshots, network, console), **started after the auth reply** and only after the password field has been cleared (snapshots record input values), so the password is in neither the requests nor the DOM. If the field can't be cleared, no trace is started |
+
+Retention: newest 20 screenshots/facts files and 5 videos/traces. Files are
+root-owned and `0600`, so a plain `scp` gets "Permission denied". Make a copy
+you own, fetch it, then delete the copy. `sudo docker compose cp` doesn't help:
+its copies are root-owned too.
+
+```bash
+# on the VPS (app dir: /home/oby/campbuddy)
+cd ~/campbuddy
+sudo cp data/debug/<artifact>* ~/ && sudo chown oby:oby ~/<artifact>*
+
+# on your laptop
+scp 'oby@<vps>:~/<artifact>*' /tmp/campbuddy-debug/
+npx playwright show-trace /tmp/campbuddy-debug/<artifact>-trace.zip   # step through the session
+
+# back on the VPS
+rm ~/<artifact>*
+```
+
+Delete the local copies when you're done: the video and facts file show the
+account email.
+
+To turn on video and trace for one debugging window, and only briefly: on the
+1-vCPU VPS, video roughly doubled the sidecar's CPU use and pushed one sign-in
+to ~245s of the app's 260s budget (scan 25, Dec 1). Prefer `trace` alone,
+and add `video` only when you need to watch the whole session:
+
+```bash
+echo 'PLAYWRIGHT_DEBUG_ARTIFACTS=trace' >> .env   # or video,trace
+docker compose up -d playwright
+# ... run the attempt, fetch the files ...
+sed -i '/^PLAYWRIGHT_DEBUG_ARTIFACTS=/d' .env && docker compose up -d playwright
+```
+
+The sidecar logs `event=debug_artifacts writable=true|false modes=...` at
+startup. `writable=false` means no files will be written at all; check the
+`./data/debug` mount. Each saved video or trace is logged as
+`event=debug_artifact session=<artifact> kind=video|trace`.
 
 ### First run with auto_book
 
