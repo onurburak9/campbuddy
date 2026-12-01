@@ -21,16 +21,52 @@ export function isoDaysFromToday(days: number): string {
 }
 
 export type CreatedScanBody = Record<string, unknown>;
+type Row = Record<string, unknown>;
+
+/** A complete scan row, as GET /scans/:id returns it. */
+export function makeScan(overrides: Row = {}): Row {
+  return {
+    id: 22, user_id: 1, provider: "RecreationDotGov", name: "Yosemite July", status: "active",
+    polling_interval: 600, rec_area_ids: [YOSEMITE.id], campground_ids: null, campsite_ids: null,
+    search_windows: [{ start_date: isoDaysFromToday(30), end_date: isoDaysFromToday(33), expired: false }],
+    nights: 2, days_of_week: null, weekends_only: false, equipment_types: null,
+    notify_via_email: true, notify_via_telegram: false, notify_on_new_only: true, auto_book: false,
+    created_at: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+/** A complete result row, as GET /scans/:id/results returns it. */
+export function makeResult(overrides: Row = {}): Row {
+  const now = new Date().toISOString();
+  return {
+    id: 1, scan_run_id: 1, scan_id: 22, campsite_id: "1001", facility_id: "232447",
+    facility_name: "Upper Pines", recreation_area_id: String(YOSEMITE.id), recreation_area: YOSEMITE.name,
+    site_name: "Site 042", campsite_type: "STANDARD NONELECTRIC",
+    booking_date: isoDaysFromToday(30), booking_end_date: isoDaysFromToday(32),
+    booking_url: "https://www.recreation.gov/camping/campsites/1001",
+    first_seen_at: now, last_seen_at: now, is_available: true, cart_added: false, cart_error: null, notified: true,
+    ...overrides,
+  };
+}
 
 /**
  * Serves every /api/v1 call from a single handler so there is no route-ordering
  * ambiguity, and so an unstubbed call fails loudly instead of reaching the dead
  * dev-server proxy.
+ *
+ * `scans` and `results` seed the signed-in user's data; a scan created through
+ * the wizard joins the list too. Any other scan id gets a 404, like the real API.
+ * With `signedOut`, /auth/me returns 401 until a POST /auth/login.
  */
 export async function mockApi(
   page: Page,
   onCreateScan?: (body: CreatedScanBody) => void,
+  { scans = [], results = [], signedOut = false }: { scans?: Row[]; results?: Row[]; signedOut?: boolean } = {},
 ) {
+  const userScans = [...scans];
+  let signedIn = !signedOut;
+
   await page.addInitScript(() => {
     // Suppress the driver.js onboarding tours; their overlay swallows clicks.
     localStorage.setItem("campbuddy:tour-seen:welcome", "1");
@@ -44,12 +80,39 @@ export async function mockApi(
     const method = route.request().method();
     const json = (body: unknown) => route.fulfill({ json: body });
 
-    if (path === "/auth/me") return json(TEST_USER);
-    if (path === "/scans" && method === "GET") return json([]);
+    if (path === "/auth/me") {
+      return signedIn ? json(TEST_USER) : route.fulfill({ status: 401, json: { detail: "Not authenticated" } });
+    }
+    if (path === "/auth/login" && method === "POST") {
+      signedIn = true;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/scans" && method === "GET") return json(userScans);
     if (path === "/scans" && method === "POST") {
       const body = route.request().postDataJSON() as CreatedScanBody;
       onCreateScan?.(body);
-      return json({ ...body, id: 99, user_id: 1, status: "active", created_at: new Date().toISOString() });
+      const created = makeScan({ ...body, id: 99, status: "active", created_at: new Date().toISOString() });
+      userScans.push(created);
+      return json(created);
+    }
+    const scanMatch = path.match(/^\/scans\/(\d+)(\/.*)?$/);
+    if (scanMatch && method === "GET") {
+      const id = Number(scanMatch[1]);
+      const sub = scanMatch[2] ?? "";
+      const scan = userScans.find((s) => s.id === id);
+      if (!scan) return route.fulfill({ status: 404, json: { detail: "Scan not found" } });
+      if (sub === "") return json(scan);
+      if (sub === "/stats") {
+        return json({ sites_found: 0, in_cart: 0, total_runs: 1, success_rate: 1, hit_rate: 0 });
+      }
+      if (sub === "/stats/daily") return json([]);
+      if (sub === "/results") {
+        // One page is enough for these fixtures; later pages are empty.
+        const firstPage = (url.searchParams.get("page") ?? "1") === "1";
+        return json(firstPage ? results.filter((r) => r.scan_id === id) : []);
+      }
+      if (sub === "/runs/count") return json({ total: 0 });
+      if (sub === "/runs") return json([]);
     }
     if (path === "/search/recreation-areas" || path === "/search/recreation-areas/resolve") {
       return json([YOSEMITE]);
