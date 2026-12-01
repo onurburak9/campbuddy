@@ -80,13 +80,29 @@ touching your personal key.
 ssh-keygen -t ed25519 -C "campbuddy-deploy" -f ~/.ssh/campbuddy_deploy
 ```
 
-Authorize the public key on the VPS:
+Set up the restricted `deploy` user on the VPS (once, as root). It is **not**
+in the `docker` group; its key is locked to a single forced command, and sudo
+lets it run only the root-owned deploy script:
 
 ```bash
-ssh-copy-id -i ~/.ssh/campbuddy_deploy.pub user@your-vps
-# verify:
-ssh -i ~/.ssh/campbuddy_deploy user@your-vps "echo ok"   # should print: ok
+# on the VPS, from the repo checkout
+sudo adduser --system --group --shell /bin/bash --home /home/deploy deploy
+sudo install -o root -g root -m 0755 deploy/campbuddy-deploy.sh /usr/local/sbin/campbuddy-deploy
+echo 'deploy ALL=(root) NOPASSWD: /usr/local/sbin/campbuddy-deploy ""' | sudo tee /etc/sudoers.d/campbuddy-deploy
+sudo chmod 0440 /etc/sudoers.d/campbuddy-deploy && sudo visudo -c
+sudo install -d -o root -g root -m 0755 /home/deploy/.ssh
+echo 'restrict,command="sudo -n /usr/local/sbin/campbuddy-deploy" <contents of campbuddy_deploy.pub>' \
+  | sudo tee /home/deploy/.ssh/authorized_keys
+sudo chmod 0644 /home/deploy/.ssh/authorized_keys
 ```
+
+Check it: `ssh -i ~/.ssh/campbuddy_deploy deploy@your-vps id` must **not** print
+`id` output. It runs the deploy script, which rejects the empty input with
+`campbuddy-deploy: expected '<sha> <user>' on line 1`.
+
+The paths `APP_DIR=/home/oby/campbuddy` and `APP_USER=oby` are set at the top of
+`deploy/campbuddy-deploy.sh`; edit them before installing if your checkout lives
+elsewhere.
 
 ### Step 3 — Add GitHub secrets and variables
 
@@ -97,14 +113,13 @@ Secrets (**Secrets** tab):
 | Secret | Value |
 |--------|-------|
 | `VPS_HOST` | VPS IP or hostname, e.g. `203.0.113.42` |
-| `VPS_USER` | SSH user, e.g. `ubuntu` |
+| `VPS_USER` | `deploy` (the restricted user from Step 2) |
 | `VPS_SSH_KEY` | Full contents of `~/.ssh/campbuddy_deploy` (the private key, including the BEGIN/END lines) |
 
 Variables (**Variables** tab — not sensitive, so they live here):
 
 | Variable | Value |
 |----------|-------|
-| `VPS_APP_DIR` | Absolute path to the repo checkout on the VPS, e.g. `/home/ubuntu/campbuddy` |
 | `VPS_KNOWN_HOSTS` | The VPS host keys, from `ssh-keyscan <vps-ip>`. Check them against `ssh-keygen -F <vps-ip> -l` on a machine that already trusts the VPS. The deploy uses `StrictHostKeyChecking=yes`, so a changed host key fails the deploy instead of being trusted. |
 
 ### Step 4 — First deploy
@@ -116,7 +131,7 @@ show the SSH connection, `docker compose pull`, `up -d`, and the health check.
 Confirm on the VPS:
 
 ```bash
-cd $VPS_APP_DIR
+cd /home/oby/campbuddy
 docker compose ps          # all services running/healthy
 docker compose logs --tail=20 app
 ```
@@ -125,20 +140,32 @@ docker compose logs --tail=20 app
 
 ## What Happens During a Deploy
 
-On the VPS, the `deploy` job runs:
+The `deploy` job opens SSH as `deploy` and writes two lines to stdin: the commit
+SHA plus GitHub user, then the job's short-lived `GITHUB_TOKEN`. The forced
+command runs `sudo /usr/local/sbin/campbuddy-deploy`
+([source](../deploy/campbuddy-deploy.sh)), which:
 
-1. `git pull --ff-only origin main` — updates the compose file/config (no building).
-2. `export CAMPBUDDY_TAG=<commit-sha>` — pins every service to this build.
-3. `docker compose pull` — fetches the pre-built images from GHCR.
-4. `docker compose up -d` — recreates changed containers; unchanged ones stay up.
-5. **Health check** — fails the job (with recent logs) if any service isn't
-   `running`, or if any healthcheck reports `unhealthy`.
-6. `docker image prune -f` — reclaims dangling layers.
+1. Validates the input (40-hex SHA, plain username, token charset) and takes a lock.
+2. Checks the SHA is on `origin/main`, then `git merge --ff-only origin/main` as
+   `oby` (updates the compose file/config; no building).
+3. Logs in to GHCR with a throwaway `DOCKER_CONFIG` (deleted on exit), sets
+   `CAMPBUDDY_TAG=<sha>`, runs `docker compose pull` and `docker compose up -d`.
+4. **Health check:** waits for healthchecks to leave `starting`, then fails (with
+   recent logs) if any service isn't `running` or is `unhealthy`.
+5. `docker image prune -f`, and logs the result to syslog (`journalctl -t campbuddy-deploy`).
 
-The deploy job connects with plain OpenSSH (no third-party SSH action) and sends
-the deploy script over stdin, so the short-lived registry token never appears on
-the VPS command line. `concurrency: deploy-production` makes sure only one deploy
-runs at a time.
+`concurrency: deploy-production` in CI plus the script's lock keep deploys from
+overlapping.
+
+### Updating the deploy script
+
+Changes to `deploy/campbuddy-deploy.sh` take effect only after re-installing it
+as root, which is on purpose: a commit alone can't change what runs as root.
+
+```bash
+cd /home/oby/campbuddy && git pull --ff-only
+sudo install -o root -g root -m 0755 deploy/campbuddy-deploy.sh /usr/local/sbin/campbuddy-deploy
+```
 
 Migrations run automatically inside the `app` container's `entrypoint.sh`
 (`alembic upgrade head`) before the scheduler starts — see
@@ -159,7 +186,7 @@ SHA-tagged images stay cached on the VPS — rolling back to a recent build need
 no pull or login. SSH into the VPS and redeploy an earlier SHA:
 
 ```bash
-cd $VPS_APP_DIR
+cd /home/oby/campbuddy
 git log --oneline -10                        # find the last good commit SHA
 CAMPBUDDY_TAG=<old-sha> docker compose up -d  # uses the locally cached image
 ```
@@ -185,8 +212,13 @@ deploy pins to the new SHA.
 - CI pushes to GHCR with the built-in `GITHUB_TOKEN` (`packages: write`); no
   personal token is stored. The VPS pulls with the same token (scoped
   `packages: read`), passed over SSH for the deploy only, then logged out.
-- Consider a dedicated `deploy` user on the VPS scoped to the campbuddy directory
-  and Docker rather than `root`.
+- The deploy key belongs to a dedicated `deploy` user that is **not** in the
+  `docker` group (Docker access is root-equivalent). Its `authorized_keys` entry
+  is `restrict,command=…`: no shell, no port/agent forwarding, and every login
+  runs the deploy script. sudo allows only that script, with no arguments. A
+  leaked key can at most redeploy a commit that is already on `main`.
+- `/home/deploy/.ssh` and the deploy script are root-owned, so the `deploy`
+  user can't loosen its own restrictions.
 
 ---
 
