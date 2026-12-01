@@ -33,6 +33,14 @@ describe("LandingPage", () => {
     expect(screen.getByText(/concept previews · not live yet/i)).toBeInTheDocument();
   });
 
+  it("presents cart holds as beta, not as a live feature", () => {
+    renderIn(<LandingPage />);
+    expect(screen.getByRole("heading", { name: "Cart holds (beta)" })).toBeInTheDocument();
+    const live = ROADMAP.filter((r) => r.status === "live");
+    live.forEach((r) => expect(r.body).not.toMatch(/cart|hold/i));
+    expect(ROADMAP.some((r) => r.status !== "live" && /cart hold/i.test(r.title))).toBe(true);
+  });
+
   it("credits the company with a contact email and privacy link in the footer", () => {
     renderIn(<LandingPage />);
     const footer = screen.getByRole("contentinfo");

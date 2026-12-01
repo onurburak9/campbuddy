@@ -7,7 +7,7 @@ const LOG: Line[] = [
   { time: "02:10", text: "Upper Pines · Jul 18–20 · 0 sites", tone: "muted" },
   { time: "02:15", text: "Upper Pines · Jul 18–20 · 0 sites", tone: "muted" },
   { time: "02:20", text: "Site 042 just opened up", tone: "hit" },
-  { time: "02:20", text: "Added to your cart · held 15:00", tone: "done" },
+  { time: "02:20", text: "Alert sent · email + Telegram", tone: "done" },
 ];
 
 function prefersReducedMotion(): boolean {
@@ -71,7 +71,7 @@ export function LiveScanCard() {
           CampBuddy · now
         </div>
         <p className="mt-1.5 text-sm font-semibold text-stone-900">Site 042 is open at Upper Pines!</p>
-        <p className="text-xs text-stone-500">Jul 18–20 · It’s in your cart — check out within 15 min.</p>
+        <p className="text-xs text-stone-500">Jul 18–20 · Tap to book it on Recreation.gov.</p>
       </div>
     </div>
   );
