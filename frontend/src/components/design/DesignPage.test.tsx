@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
@@ -8,28 +8,24 @@ vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ isAuthenticated
 
 import { DesignPage } from "./DesignPage";
 import { TOKEN_GROUPS } from "../../styles/tokens";
+import { MODE_KEY, ModeProvider } from "../../contexts/ModeContext";
+import { mockDevice } from "../../test/device";
 
 function renderAt(path = "/design") {
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <Routes>
-        <Route path="/design" element={<DesignPage />} />
-      </Routes>
-    </MemoryRouter>
+    <ModeProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <Routes>
+          <Route path="/design" element={<DesignPage />} />
+        </Routes>
+      </MemoryRouter>
+    </ModeProvider>
   );
 }
 
-function mockDevice(night: boolean) {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: night && query.includes("dark"),
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }));
-}
+const pageMode = () => document.documentElement.dataset.mode;
 
-const page = () => screen.getByRole("main").parentElement as HTMLElement;
-
+beforeEach(() => localStorage.clear());
 afterEach(() => vi.unstubAllGlobals());
 
 describe("DesignPage", () => {
@@ -74,17 +70,29 @@ describe("DesignPage", () => {
     }
   });
 
-  it("follows the device until someone picks a mode", async () => {
+  it("its mode switch is the site-wide one: it follows the device until someone picks", async () => {
     mockDevice(true);
     renderAt();
-    expect(page()).toHaveAttribute("data-mode", "night");
+    expect(pageMode()).toBe("night");
     const mode = screen.getByRole("group", { name: "Mode" });
     expect(within(mode).getByRole("button", { name: "Match my device" })).toHaveAttribute("aria-pressed", "true");
 
     await userEvent.click(within(mode).getByRole("button", { name: "Day" }));
-    expect(page()).toHaveAttribute("data-mode", "day");
+    expect(pageMode()).toBe("day");
+    expect(localStorage.getItem(MODE_KEY)).toBe("day");
     await userEvent.click(within(mode).getByRole("button", { name: "Match my device" }));
-    expect(page()).toHaveAttribute("data-mode", "night");
+    expect(pageMode()).toBe("night");
+    expect(localStorage.getItem(MODE_KEY)).toBeNull();
+  });
+
+  it("the top bar samples use the real Day/Night switch", async () => {
+    mockDevice(false);
+    renderAt();
+    const sample = screen.getByRole("group", { name: "Day or night, logged in sample" });
+    await userEvent.click(within(sample).getByRole("button", { name: "Night" }));
+    expect(pageMode()).toBe("night");
+    const mode = screen.getByRole("group", { name: "Mode" });
+    expect(within(mode).getByRole("button", { name: "Night" })).toHaveAttribute("aria-pressed", "true");
   });
 
   it("shows both top bar states, with the logo going home", () => {

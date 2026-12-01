@@ -5,20 +5,20 @@ import { HowWeCamp } from "./HowWeCamp";
 import { FinalCta } from "./FinalCta";
 import { ContourDivider } from "./ContourDivider";
 import { LandingFooter } from "./LandingFooter";
-import { useDayNight } from "./dayNight";
+import { useMode } from "../../contexts/ModeContext";
 
 /**
- * Public page at "/" for logged-out visitors. The whole page follows its own
- * day/night toggle (default: the visitor's clock). It is independent of the
- * dashboard's theme. Design: docs/superpowers/specs/2026-12-01-landing-page-redesign-design.md
+ * Public page at "/" for logged-out visitors. It follows the site-wide
+ * day/night mode (ModeContext), and its nav toggle sets that mode for every
+ * page. Design: docs/superpowers/specs/2026-12-01-landing-page-redesign-design.md
  */
 export function LandingPage() {
-  const [night, setNight] = useDayNight();
+  const { mode } = useMode();
   return (
-    <div className="landing relative min-h-screen font-display" data-mode={night ? "night" : "day"}>
-      <LandingNav overlay toggle={{ night, onChange: setNight }} />
+    <div className="landing relative min-h-screen font-display">
+      <LandingNav overlay toggle />
       <main>
-        <Hero night={night} />
+        <Hero night={mode === "night"} />
         <ContourDivider />
         <HowItWorks />
         <ContourDivider />

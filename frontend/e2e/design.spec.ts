@@ -43,10 +43,11 @@ test("the campfire button and pills render from tokens in both modes", async ({ 
 test("the mode switch follows the device until someone picks", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/design");
+  const html = page.locator("html");
   const root = page.locator("main").locator("..");
-  await expect(root).toHaveAttribute("data-mode", "night");
+  await expect(html).toHaveAttribute("data-mode", "night");
   await page.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Day" }).click();
-  await expect(root).toHaveAttribute("data-mode", "day");
+  await expect(html).toHaveAttribute("data-mode", "day");
   await expect(root).toHaveCSS("background-color", "rgb(238, 245, 250)");
 });
 

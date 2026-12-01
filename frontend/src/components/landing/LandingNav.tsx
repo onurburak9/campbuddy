@@ -1,34 +1,12 @@
 import { Link } from "react-router-dom";
 import { buttonClasses } from "../ui/Button";
-import { MoonIcon, SunIcon, TentGlyph } from "../ui/icons";
-import { Segmented, type SegmentedOption } from "../ui/Segmented";
+import { TentGlyph } from "../ui/icons";
+import { DayNightSwitch } from "../mode/ModeSwitches";
 import { useVisitor } from "./visitor";
 
-interface DayNightToggleProps {
-  night: boolean;
-  onChange: (night: boolean) => void;
-}
-
-const DAY_NIGHT: SegmentedOption<"day" | "night">[] = [
-  { value: "day", label: "Day", icon: SunIcon },
-  { value: "night", label: "Night", icon: MoonIcon },
-];
-
-export function DayNightToggle({ night, onChange }: DayNightToggleProps) {
-  return (
-    <Segmented
-      label="Day or night"
-      options={DAY_NIGHT}
-      value={night ? "night" : "day"}
-      onChange={(mode) => onChange(mode === "night")}
-      iconsOnPhone
-    />
-  );
-}
-
 interface LandingNavProps {
-  /** Day/night toggle; omitted on pages with a fixed look (privacy). */
-  toggle?: DayNightToggleProps;
+  /** Show the site-wide Day/Night switch; off on pages with a fixed look (privacy). */
+  toggle?: boolean;
   /** Lie over the hero instead of taking its own row. */
   overlay?: boolean;
 }
@@ -37,7 +15,7 @@ interface LandingNavProps {
  * The top bar of every public page. The logo goes to "/", which is the landing
  * page when signed out and the dashboard when signed in (HomeRoute).
  */
-export function LandingNav({ toggle, overlay = false }: LandingNavProps) {
+export function LandingNav({ toggle = false, overlay = false }: LandingNavProps) {
   const visitor = useVisitor();
   return (
     <header className={overlay ? "absolute inset-x-0 top-0 z-20 font-display" : "relative z-20 font-display"}>
@@ -59,7 +37,7 @@ export function LandingNav({ toggle, overlay = false }: LandingNavProps) {
               Dashboard
             </Link>
           )}
-          {toggle && <DayNightToggle {...toggle} />}
+          {toggle && <DayNightSwitch />}
         </div>
       </nav>
     </header>

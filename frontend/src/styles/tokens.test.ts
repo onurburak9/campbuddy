@@ -54,8 +54,11 @@ describe("design tokens", () => {
     for (const v of vars) expect(day, v).toHaveProperty(v.slice(4, -1));
   });
 
-  it("lets the app's dark class pick the night set until one site-wide mode exists", () => {
-    expect(css).toMatch(/:root\.dark,\s*\[data-mode="night"\]/);
+  it("picks the night set only from data-mode, never a dark class", () => {
+    const tour = readFileSync(join(here, "tour.css"), "utf8");
+    for (const sheet of [css, tour]) expect(sheet).not.toMatch(/\.dark\b/);
+    // Tailwind's dark: variant follows the same attribute.
+    expect(tailwindConfig.darkMode).toEqual(["variant", '&:is([data-mode="night"] *)']);
   });
 
   it.each([

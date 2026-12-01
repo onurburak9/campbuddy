@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { server } from "./server";
 import { AuthProvider } from "../contexts/AuthContext";
+import { ModeProvider } from "../contexts/ModeContext";
 import { HomeRoute } from "../components/auth/HomeRoute";
 import { LoginPage } from "../components/auth/LoginPage";
 import { RegisterPage } from "../components/auth/RegisterPage";
@@ -29,23 +30,25 @@ export function mockSession(signedIn: boolean) {
   );
 }
 
-/** The public routes as App.tsx wires them, with a stand-in for the dashboard at "/". */
+/** The public routes as App.tsx wires them (mode included), with a stand-in for the dashboard at "/". */
 export function renderPublicPage(path: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
       <AuthProvider>
-        <MemoryRouter initialEntries={[path]}>
-          <Routes>
-            <Route path="/" element={<HomeRoute><div>dashboard</div></HomeRoute>} />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="/privacy" element={<PrivacyPage />} />
-            <Route path="/design" element={<DesignPage />} />
-          </Routes>
-        </MemoryRouter>
+        <ModeProvider>
+          <MemoryRouter initialEntries={[path]}>
+            <Routes>
+              <Route path="/" element={<HomeRoute><div>dashboard</div></HomeRoute>} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route path="/register" element={<RegisterPage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/privacy" element={<PrivacyPage />} />
+              <Route path="/design" element={<DesignPage />} />
+            </Routes>
+          </MemoryRouter>
+        </ModeProvider>
       </AuthProvider>
     </QueryClientProvider>,
   );

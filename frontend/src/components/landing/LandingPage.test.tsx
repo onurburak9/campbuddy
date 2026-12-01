@@ -11,16 +11,21 @@ vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ isAuthenticated
 import { LandingPage } from "./LandingPage";
 import { PrivacyPage } from "./PrivacyPage";
 import { COMPANY, HERO, HOW_IT_WORKS, HOW_WE_CAMP } from "./content";
-import { MODE_STORAGE_KEY, isNightAt } from "./dayNight";
+import { MODE_KEY, ModeProvider } from "../../contexts/ModeContext";
+import { mockDevice } from "../../test/device";
+import { blockStorage } from "../../test/storage";
 
 function renderIn(ui: React.ReactElement) {
-  return render(<MemoryRouter>{ui}</MemoryRouter>);
+  return render(<ModeProvider><MemoryRouter>{ui}</MemoryRouter></ModeProvider>);
 }
-const root = (container: HTMLElement) => container.querySelector(".landing") as HTMLElement;
+const pageMode = () => document.documentElement.dataset.mode;
 const headline = () => screen.getByRole("heading", { level: 1 });
 
 beforeEach(() => localStorage.clear());
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("LandingPage", () => {
   it("renders the hero, how it works, how we camp, the closing and the footer", () => {
@@ -100,71 +105,60 @@ describe("LandingPage", () => {
 });
 
 describe("day / night", () => {
-  it("follows the visitor's clock by default", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 6, 4, 22, 0));
-    const { container } = renderIn(<LandingPage />);
-    expect(root(container)).toHaveAttribute("data-mode", "night");
+  it("follows the device by default", () => {
+    mockDevice(true);
+    renderIn(<LandingPage />);
+    expect(pageMode()).toBe("night");
     expect(headline()).toHaveAccessibleName(HERO.headline.night.join(" "));
+    expect(screen.getByRole("button", { name: "Night" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("is day during the day", () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 6, 4, 10, 0));
-    const { container } = renderIn(<LandingPage />);
-    expect(root(container)).toHaveAttribute("data-mode", "day");
+  it("is day on a day device", () => {
+    mockDevice(false);
+    renderIn(<LandingPage />);
+    expect(pageMode()).toBe("day");
     expect(headline()).toHaveAccessibleName(HERO.headline.day.join(" "));
   });
 
+  it("switches when the device does, until the visitor picks", () => {
+    const device = mockDevice(false);
+    renderIn(<LandingPage />);
+    device.switchTo("night");
+    expect(pageMode()).toBe("night");
+    expect(headline()).toHaveAccessibleName(HERO.headline.night.join(" "));
+  });
+
   it("the toggle switches the whole page, the headline and the pressed state", async () => {
-    localStorage.setItem(MODE_STORAGE_KEY, "day");
+    localStorage.setItem(MODE_KEY, "day");
     const user = userEvent.setup();
-    const { container } = renderIn(<LandingPage />);
+    renderIn(<LandingPage />);
     const night = screen.getByRole("button", { name: "Night" });
     const day = screen.getByRole("button", { name: "Day" });
     expect(day).toHaveAttribute("aria-pressed", "true");
     await user.click(night);
-    expect(root(container)).toHaveAttribute("data-mode", "night");
+    expect(pageMode()).toBe("night");
     expect(night).toHaveAttribute("aria-pressed", "true");
     expect(day).toHaveAttribute("aria-pressed", "false");
     expect(headline()).toHaveAccessibleName(HERO.headline.night.join(" "));
   });
 
-  it("remembers the visitor's choice over the clock", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date(2026, 6, 4, 10, 0));
+  it("remembers the visitor's choice over the device", async () => {
+    mockDevice(false);
     const user = userEvent.setup();
     const first = renderIn(<LandingPage />);
     await user.click(screen.getByRole("button", { name: "Night" }));
-    expect(localStorage.getItem(MODE_STORAGE_KEY)).toBe("night");
+    expect(localStorage.getItem(MODE_KEY)).toBe("night");
     first.unmount();
-    const { container } = renderIn(<LandingPage />);
-    expect(root(container)).toHaveAttribute("data-mode", "night");
+    renderIn(<LandingPage />);
+    expect(pageMode()).toBe("night");
   });
 
   it("still works when storage is blocked", async () => {
-    const spy = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("blocked"); });
-    const set = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("blocked"); });
+    blockStorage();
     const user = userEvent.setup();
-    const { container } = renderIn(<LandingPage />);
+    renderIn(<LandingPage />);
     await user.click(screen.getByRole("button", { name: "Night" }));
-    expect(root(container)).toHaveAttribute("data-mode", "night");
-    spy.mockRestore(); set.mockRestore();
-  });
-
-  it("ignores the dashboard's dark class", () => {
-    document.documentElement.classList.add("dark");
-    localStorage.setItem(MODE_STORAGE_KEY, "day");
-    const { container } = renderIn(<LandingPage />);
-    expect(root(container)).toHaveAttribute("data-mode", "day");
-    document.documentElement.classList.remove("dark");
-  });
-
-  it("night runs 19:00 to 07:00", () => {
-    expect(isNightAt(new Date(2026, 0, 1, 18, 59))).toBe(false);
-    expect(isNightAt(new Date(2026, 0, 1, 19, 0))).toBe(true);
-    expect(isNightAt(new Date(2026, 0, 1, 6, 59))).toBe(true);
-    expect(isNightAt(new Date(2026, 0, 1, 7, 0))).toBe(false);
+    expect(pageMode()).toBe("night");
   });
 });
 
