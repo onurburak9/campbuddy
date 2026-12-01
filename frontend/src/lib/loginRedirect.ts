@@ -1,4 +1,5 @@
 import type { Location } from "react-router-dom";
+import { DASHBOARD_PATH } from "./scanRoutes";
 
 /** Router state carried to /login so sign-in can return to the page the visitor wanted. */
 export interface LoginRedirectState {
@@ -14,18 +15,19 @@ export function locationPath(location: Pick<Location, "pathname" | "search" | "h
  * Where to go after signing in. Only in-app paths are allowed, so a crafted
  * `from` can't send people to another site: it must start with a single "/"
  * and still resolve to this origin (which rules out `//evil.com`, `/\evil.com`,
- * and tab/newline tricks the URL parser would strip). Anything else gives "/".
+ * and tab/newline tricks the URL parser would strip). Anything else gives the
+ * dashboard.
  */
 export function safeRedirectPath(from: unknown): string {
-  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return "/";
+  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return DASHBOARD_PATH;
   try {
     const origin = window.location.origin;
     const url = new URL(from, origin);
-    if (url.origin !== origin) return "/";
-    if (url.pathname === "/login") return "/";
+    if (url.origin !== origin) return DASHBOARD_PATH;
+    if (url.pathname === "/login") return DASHBOARD_PATH;
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
-    return "/";
+    return DASHBOARD_PATH;
   }
 }
 
@@ -35,7 +37,8 @@ export function safeRedirectPath(from: unknown): string {
  */
 export function loginUrlFor(path: string): string {
   const from = safeRedirectPath(path);
-  return from === "/" ? "/login" : `/login?from=${encodeURIComponent(from)}`;
+  // Sign-in goes to the dashboard anyway, so there's nothing to carry.
+  return from === DASHBOARD_PATH ? "/login" : `/login?from=${encodeURIComponent(from)}`;
 }
 
 /**

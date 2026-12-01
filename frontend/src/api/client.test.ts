@@ -48,8 +48,8 @@ describe("fetchApi", () => {
       expect(assign).toHaveBeenCalledWith("/login?from=%2Fscans%2F22%2Fresults%3Fx%3D1");
     });
 
-    it("bounces to plain /login from the home page", async () => {
-      const assign = stubLocation("/");
+    it("bounces to plain /login from the dashboard", async () => {
+      const assign = stubLocation("/dashboard");
       server.use(http.get("/api/v1/scans", () => new HttpResponse(null, { status: 401 })));
       await expect(fetchApi("/scans")).rejects.toMatchObject({ status: 401 });
       expect(assign).toHaveBeenCalledWith("/login");

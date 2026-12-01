@@ -126,7 +126,7 @@ export async function mockApi(
 
 /** Loads the dashboard and opens the new-scan wizard on its first step. */
 export async function openWizard(page: Page) {
-  await page.goto("/");
+  await page.goto("/dashboard");
   // Targeted by data-tour rather than name: "New scan" also substring-matches
   // the empty-state's "+ New Scan" button once the scan list has loaded.
   const newScan = page.locator('[data-tour="new-scan-button"]');

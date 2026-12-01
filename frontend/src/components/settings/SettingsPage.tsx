@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { IconSidebar } from "../layout/IconSidebar";
 import { MobileTopBar } from "../layout/MobileTopBar";
 import { ProfileForm } from "./ProfileForm";
+import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 export function SettingsPage() {
   const navigate = useNavigate();
@@ -10,7 +11,7 @@ export function SettingsPage() {
   return (
     <div className="flex h-screen overflow-hidden bg-sand-50 dark:bg-[#0D0D0D]">
       <IconSidebar
-        onOpenScans={() => navigate("/")}
+        onOpenScans={() => navigate(DASHBOARD_PATH)}
         open={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
       />

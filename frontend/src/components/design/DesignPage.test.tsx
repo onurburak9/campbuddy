@@ -93,10 +93,10 @@ describe("DesignPage", () => {
     brandLinks.forEach((a) => expect(a).toHaveAttribute("href", "/"));
     const dashboard = screen.getByRole("link", { name: "Dashboard" });
     expect(dashboard).toHaveClass("rounded-full", "bg-chip");
-    // Logged in, "/" is the dashboard, so How it works would lead nowhere.
-    const loggedIn = dashboard.parentElement as HTMLElement;
-    expect(within(loggedIn).queryByRole("link", { name: "How it works" })).toBeNull();
-    expect(within(loggedIn).queryByRole("link", { name: "Log in" })).toBeNull();
+    expect(dashboard).toHaveAttribute("href", "/dashboard");
+    const loggedIn = within(dashboard.parentElement as HTMLElement);
+    expect(loggedIn.getByRole("link", { name: "How it works" })).toHaveAttribute("href", "/#how-it-works");
+    expect(loggedIn.queryByRole("link", { name: "Log in" })).toBeNull();
   });
 
   it("states the rules in plain words", () => {

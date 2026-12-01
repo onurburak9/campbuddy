@@ -46,7 +46,7 @@ describe("AdminPage", () => {
     expect(await screen.findByText("No scans found.")).toBeInTheDocument();
   });
 
-  it("redirects to / when the user is not an admin", () => {
+  it("redirects to the dashboard when the user is not an admin", () => {
     mockUser.mockReturnValue({ email: "a@e.com", is_admin: false });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -54,7 +54,7 @@ describe("AdminPage", () => {
         <MemoryRouter initialEntries={["/admin"]}>
           <Routes>
             <Route path="/admin" element={<AdminPage />} />
-            <Route path="/" element={<div>home</div>} />
+            <Route path="/dashboard" element={<div>home</div>} />
           </Routes>
         </MemoryRouter>
       </QueryClientProvider>

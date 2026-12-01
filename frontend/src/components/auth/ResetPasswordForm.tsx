@@ -4,6 +4,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { ApiError } from "../../api/client";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
+import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 export function ResetPasswordForm() {
   const { resetPassword } = useAuth();
@@ -25,7 +26,7 @@ export function ResetPasswordForm() {
     setBusy(true);
     try {
       await resetPassword(token, password);
-      navigate("/");
+      navigate(DASHBOARD_PATH);
     } catch (err) {
       if (err instanceof ApiError && err.status === 400) setError(err.message);
       else setError(err instanceof Error ? err.message : "Something went wrong");

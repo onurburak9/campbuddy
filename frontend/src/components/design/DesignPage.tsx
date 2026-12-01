@@ -11,6 +11,7 @@ import { Tabs } from "../ui/Tabs";
 import { Segmented, type SegmentedOption } from "../ui/Segmented";
 import { MoonIcon, SunIcon, TentGlyph } from "../ui/icons";
 import { MODES, TOKEN_GROUPS, type Mode } from "../../styles/tokens";
+import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 /**
  * The design rules page at /design. Everything here is the real component or
@@ -73,8 +74,8 @@ export function DesignPage() {
 
         <Section title="Top bar on public pages">
           <Help>
-            The logo and the name always go home: the landing page when you're logged out, your dashboard when you're logged
-            in. Logged in, Dashboard takes the place of How it works and Log in.
+            The logo and the name always go to the landing page, logged in or out. Logged in, Dashboard takes the place of
+            Log in.
           </Help>
           <div className="space-y-2">
             <TopBarSample state="logged out" pageMode={mode} />
@@ -323,17 +324,15 @@ function TopBarSample({ state, pageMode }: { state: "logged out" | "logged in"; 
         CampBuddy
       </Link>
       <div className="ml-auto flex items-center gap-4 text-sm">
+        <a href="/#how-it-works" className="hidden text-soft hover:text-ink sm:inline">
+          How it works
+        </a>
         {state === "logged in" ? (
-          <Link to="/" className={buttonClasses({ variant: "chip", size: "sm" })}>
+          <Link to={DASHBOARD_PATH} className={buttonClasses({ variant: "chip", size: "sm" })}>
             Dashboard
           </Link>
         ) : (
-          <>
-            <a href="/#how-it-works" className="hidden text-soft hover:text-ink sm:inline">
-              How it works
-            </a>
-            <Link to="/login">Log in</Link>
-          </>
+          <Link to="/login">Log in</Link>
         )}
         <Segmented label={`Day or night, ${state} sample`} options={DAY_NIGHT} value={mode} onChange={setPicked} iconsOnPhone />
       </div>

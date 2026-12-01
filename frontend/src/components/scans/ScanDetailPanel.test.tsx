@@ -169,7 +169,7 @@ describe("ScanDetailPanel", () => {
 
   it("puts the tab in the URL, replacing the history entry", async () => {
     stubScan4();
-    renderPanel(4, ["/", "/scans/4"]);
+    renderPanel(4, ["/dashboard", "/scans/4"]);
     await waitFor(() => expect(screen.getByText("Sequioa")).toBeInTheDocument());
 
     await userEvent.click(screen.getByRole("tab", { name: "Results" }));
@@ -184,7 +184,7 @@ describe("ScanDetailPanel", () => {
 
     // Tab switches replaced the scan's entry, so one step back is the list.
     await userEvent.click(screen.getByRole("button", { name: "history-back" }));
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/dashboard$/);
   });
 
   it("Edit switches to the Settings tab in the URL", async () => {
@@ -198,10 +198,10 @@ describe("ScanDetailPanel", () => {
 
   it("shows Scan not found with a link back when the API returns 404", async () => {
     server.use(http.get("/api/v1/scans/404", () => HttpResponse.json({ detail: "Scan not found" }, { status: 404 })));
-    renderPanel(404, ["/", "/scans/404/results"]);
+    renderPanel(404, ["/dashboard", "/scans/404/results"]);
     await waitFor(() => expect(screen.getByRole("heading", { name: "Scan not found" })).toBeInTheDocument());
     await userEvent.click(screen.getByRole("link", { name: /back to your scans/i }));
-    expect(screen.getByTestId("where")).toHaveTextContent(/^\/$/);
+    expect(screen.getByTestId("where")).toHaveTextContent(/^\/dashboard$/);
   });
 
   it("shows an error instead of spinning forever when loading fails", async () => {

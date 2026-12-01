@@ -7,7 +7,7 @@ import { LandingFooter } from "./LandingFooter";
 import { useDayNight } from "./dayNight";
 
 /**
- * Public page at "/" for logged-out visitors. The whole page follows its own
+ * Public page at "/" for everyone, signed in or not. The whole page follows its own
  * day/night toggle (default: the visitor's clock). It is independent of the
  * dashboard's theme. Design: docs/superpowers/specs/2026-12-01-landing-page-redesign-design.md
  */

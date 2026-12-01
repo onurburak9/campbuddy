@@ -5,7 +5,7 @@ import { MemoryRouter } from "react-router-dom";
 
 // jsdom has no WebGL; the real scene is covered by its own tests and by e2e.
 vi.mock("./scene/CampsiteScene", () => ({ default: () => <div data-testid="campsite-scene" /> }));
-// HomeRoute shows the landing page only to signed-out visitors. Signed-in nav: LandingNav.test.
+// A signed-out visitor. The signed-in landing page: App.test and LandingNav.test.
 vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ isAuthenticated: false, isLoading: false }) }));
 
 import { LandingPage } from "./LandingPage";

@@ -1,5 +1,12 @@
 /** URLs for the scan dashboard: which scan is open, which tab, and the wizard. */
 
+/**
+ * The dashboard with no scan open. "/" is the public landing page for everyone,
+ * signed in or not. Scan URLs stay at /scans/... because alert emails and
+ * Telegram messages link to them.
+ */
+export const DASHBOARD_PATH = "/dashboard";
+
 export const SCAN_TABS = ["overview", "results", "runs", "settings"] as const;
 export type ScanTab = (typeof SCAN_TABS)[number];
 
