@@ -1,0 +1,262 @@
+# Landing Page Redesign: "Get back outside" — Design
+
+Supersedes the page structure and design language of
+[2026-10-07-public-landing-page-design.md](2026-10-07-public-landing-page-design.md).
+Its routing, domain, company and privacy-page decisions still stand.
+
+## Intent
+
+CampBuddy is built by an avid camper. Booking a campsite has become a chore:
+refreshing Recreation.gov, missing cancellations, giving up on the spot you
+wanted. That grind shouldn't kill anyone's motivation to get outside. The
+technology should do the dull part quietly, so people spend less time on
+screens and more time outdoors.
+
+Today's landing page reads like a startup template: a stats strip, six
+feature cards, an AI roadmap and an FAQ, about 970 words in all. It sells
+features. The new page should sell **getting back outside**, with CampBuddy
+as the friend who keeps watch so you don't have to. Fewer words, more
+feeling.
+
+## Product rules (the page is built around these)
+
+1. **Less screen, more trail.** We do the watching and refreshing. You hear
+   from us only when a site you want opens.
+2. **You book it, always.** We never book or hold sites for you, so every
+   camper gets a fair shot. This is the same line Campnab draws: "It would
+   give some people an unfair advantage over others."
+3. **Easy on the parks.** We share scans across users (#102) and stay inside
+   Recreation.gov's limits.
+4. **Honest.** No dark patterns. We say plainly when something isn't working,
+   for example when Recreation.gov is down.
+
+"Free for campers" is deliberately **not** a stated rule or a line on the
+page. The owner removed it.
+
+## Goals
+
+- A visitor understands what CampBuddy does, and how it feels, within ten
+  seconds of landing.
+- Much less to read: **≤ 250 words of body copy** across the whole page,
+  excluding the footer and the privacy page.
+- The rules are stated plainly once, in their own section.
+- The hero is a living scene: a low-poly floating campsite with a day/night
+  toggle.
+- Fast first paint. The text and CTAs render before the 3D scene loads.
+
+## Non-goals
+
+- Community or social features. "Tech that connects people to nature" means
+  CampBuddy stays a quiet tool, not a network.
+- Building any of the roadmap ideas.
+- Changing signup, login or the dashboard, including the dashboard's own
+  dark-mode toggle.
+- Pricing, blog, OG image, a Maite company page.
+
+## Anti-goals (failure even if it "works")
+
+- A scene that's janky or drains battery on phones, or that blocks reading
+  and scrolling.
+- Scroll hijacking: no wheel or touch zoom on the canvas.
+- Claims the product doesn't keep. No auto-hold, cart or "we move first"
+  copy, and nothing that contradicts rule 2.
+- The startup-template look: stat rows, feature grids, emoji.
+
+## Approaches considered (for the hero art)
+
+1. **Pixel-art Gaussian splats**
+   ([cobanov/pixelart-gaussiansplat](https://github.com/cobanov/pixelart-gaussiansplat),
+   three.js + World Labs' Spark). The most distinctive look. But code-authored
+   scenes have their lighting baked at build time, so the fire can't flicker.
+   It needs WebGL 2, has no published size or mobile numbers, and is
+   experimental. Rejected.
+2. **three.js low-poly diorama built in code. Chosen.** The fire is fully
+   animated, three.js is mature, nothing external is needed, and we control
+   the look. The cost is three.js on the landing page (~150 KB gz), handled
+   by lazy loading.
+3. **Hand-built 2D pixel art on a canvas.** Tiny and works everywhere, but
+   flat, with no depth or camera movement. Rejected.
+
+A "pixel look" render mode was prototyped and **rejected by the owner**.
+Render smooth, flat-shaded low-poly only.
+
+## Reference prototype
+
+`docs/superpowers/specs/assets/2026-12-01-landing-hero-prototype.html`: a
+single-file, throwaway prototype the owner reviewed and approved for look
+and behaviour. It is a **reference**, not product code. Port its scene
+construction, tuned constants and behaviour into the React app; don't ship
+the file. It loads three.js 0.160 from a CDN; the app installs `three` from
+npm instead.
+
+What the owner approved in it:
+
+- **The scene** is built entirely from three.js primitives, with no external
+  images or models:
+  - an irregular floating island: a faceted grassy top, a grass lip, and a
+    soil-to-rock cone underneath
+  - a stream carved into the grass (a semi-transparent ribbon) that pours
+    off the front rim as falling droplets
+  - about 11 pine trees on the outer ring, keeping the camp clear
+  - a tent: an extruded triangle with a red door, a ground sheet and a pole
+  - a campfire: a stone ring, a log teepee, three flickering flame cones, a
+    flickering point light, and shader sparks that rise, shrink and fade
+  - rocks along the banks and a log seat
+- **Motion:**
+  - the island "breathes", floating up and down slowly
+  - slow auto-rotation
+  - `OrbitControls` drag to rotate; zoom and pan disabled; polar angle
+    limited
+- **Day / Night toggle** (a pill in the nav, sun and moon icons):
+  - The switch is a ~1.6 s smoothstep transition of the background, the
+    hemisphere and directional lights, fire intensity, the tent's inside
+    light and emissive glow, water emissive and opacity, star and cloud
+    opacity, and exposure.
+  - **The sun and moon are both visible discs.** On the toggle the sun arcs
+    down and fades as it sets while the moon rises, and the reverse on the
+    way back.
+  - They sit on an arc in a camera-relative backdrop, so whichever is up
+    always stays in the sky in view while dragging. The clouds live in the
+    same backdrop, kept right of the headline.
+  - The arc constants were fitted for the desktop layout:
+    `ARC = { cx: -1, cy: -18, cz: -28, r: 18 }`, sun θ 1.1 → −0.4, moon
+    θ 3.55 → 1.7, with visibility fading on `sin θ`.
+- **The default mode follows the visitor's clock:** night from 19:00 to
+  07:00 local time.
+- **The headline changes with the mode:**
+  - Day: **"Less refreshing. More campfires."**
+  - Night: **"Close the tab. We'll keep watch."**
+- **Layout:** the island renders right of the text on desktop and below it
+  on phones. This is done with `camera.setViewOffset`, not by moving the
+  orbit target (moving the target made the island swing as it rotated).
+  Camera distance is 31 on desktop and 44 on narrow screens.
+- **No emoji anywhere.**
+
+## Page structure
+
+```
+NAV        CampBuddy · How it works · Log in · [Day | Night]
+HERO       floating campsite scene (right / below on phones)
+           eyebrow · headline (day/night) · one sentence · CTAs
+           "You always book it · Easy on the parks"
+HOW IT WORKS (id="how-it-works")   3 steps, one line each
+HOW WE CAMP                        the 4 rules, one sentence each
+CLOSING    one line + CTA
+FOOTER     CampBuddy is built by Maite · campbuddy@maite.dev · Privacy ·
+           "Not affiliated with Recreation.gov"
+```
+
+- **The island appears only in the hero.** The sections below are calm,
+  text-light and drawn in the same palette, and the **whole page follows the
+  day/night toggle**. That replaces the old "fixed light palette with a
+  designed-in dark section".
+- **No FAQ.** "How we camp" answers what the FAQ used to answer defensively.
+
+### Copy (owner-approved where noted; the rest are drafts the builder may tighten within the word budget)
+
+- **Eyebrow:** "watching recreation.gov · around the clock"
+- **Headlines:** as above (approved).
+- **Sentence:** "We watch your campground for cancellations and tell you the
+  moment a site opens. You book it yourself, so every camper gets a fair
+  shot." (approved in the prototype)
+- **CTAs:** primary **"Start watching, free"** → `/register`; secondary
+  **"How it works"** → `#how-it-works`. These are approved. Using "free" in
+  the button is fine; it just isn't a stated rule.
+- **How it works:**
+  1. Pick a campground and your dates, or a flexible window like "any
+     Fri–Sun in July", and your gear.
+  2. We watch it, day and night.
+  3. The moment a site opens you get an email or Telegram message with a
+     link straight to it. Open it and book it yourself.
+- **How we camp:** the four rules above, a short title plus one sentence
+  each.
+- **Closing:** "Your next trip is someone else's cancellation." + "Start
+  watching, free".
+
+### Content removed from the page
+
+- The stats strip, the six feature cards, the roadmap, the FAQ, and the
+  live-scan-log card.
+- All cart and auto-hold wording.
+- The roadmap items (Jev site scoring, the Claude trip planner, scans that
+  schedule themselves) move to `docs/product/roadmap.md` **as plans, not
+  promises**, so they aren't lost.
+
+## Constraints
+
+- **Stack:** React 18 + Vite + Tailwind + TypeScript (`frontend/`). Fonts:
+  Bricolage Grotesque + JetBrains Mono, already loaded in `index.html`.
+  Colors: the existing `forest`, `campfire`, `sand` and `night` tokens in
+  `tailwind.config.ts`.
+- **Routing is unchanged:** `HomeRoute` renders `LandingPage` at `/` for
+  logged-out visitors. `/privacy` stays.
+- **Performance:**
+  - Add `three` as a dependency, and load the scene with a **dynamic
+    import** (`React.lazy` / `import()`), so text and CTAs paint first and
+    three.js lands in its own chunk.
+  - Pause rendering when the hero is off-screen (IntersectionObserver) and
+    when the tab is hidden.
+  - Cap the device pixel ratio at 2, or 1.5 on narrow screens.
+  - Use a smaller shadow map on narrow screens.
+- **Accessibility:**
+  - Under `prefers-reduced-motion`: no breathing and no auto-rotation;
+    sparks and flicker may continue gently.
+  - The canvas is decorative: `aria-hidden` or `role="img"` with a short
+    label.
+  - The toggle is a real button group with `aria-pressed` and keyboard
+    focus styles.
+  - Text contrast holds in both modes.
+- **Fallback:** without WebGL (`WebGLRenderer` creation throws, or the lazy
+  chunk fails to load), show a static sky gradient for the current mode with
+  no scene. The page must remain fully usable.
+- **Day/night state:**
+  - lives in `LandingPage` and drives both the scene and the page palette
+  - the visitor's explicit choice is remembered in `localStorage`, wrapped in
+    try/catch, as a per-visitor convenience only; otherwise it follows the
+    clock
+  - it never touches the dashboard's theme setting
+- **Privacy page:** unchanged, except that its auto-hold wording stays
+  accurate. Auto-hold remains admin-only (`core/services/scans.py`
+  `_require_admin_for_autobook`).
+
+## Testing
+
+- **Vitest (jsdom, no WebGL):**
+  - `LandingPage` renders the nav, hero, how it works, how we camp, closing
+    and footer
+  - every signup CTA links to `/register` and the nav to `/login`
+  - the toggle flips `aria-pressed` and the page mode, and persists it
+  - the default mode follows a mocked clock
+  - the scene falls back cleanly when WebGL is missing
+  - no copy mentions cart, hold or auto-hold
+  - a word-count test enforces the ≤ 250-word body budget
+- **Unit-test the pure scene parts:** the day/night parameter interpolation,
+  `placeOnArc` visibility, the island radius function, and the layout offset
+  function.
+- **Playwright e2e:** update `e2e/landing.spec.ts` (it currently asserts
+  "Sold-out campsite?" and "start a free scan"). Cover the H1 for the active
+  mode, the toggle switching the headline, "How it works" scrolling to
+  `#how-it-works`, the CTA → `/register`, and the footer → `/privacy`. Run
+  it on a narrow viewport too. CI's Chromium has software WebGL, so the
+  scene path runs.
+- **Before merge:** manual check on a real phone (layout, smoothness,
+  battery feel).
+
+## Left to the builder
+
+- Module structure for the scene: e.g. `landing/scene/{island,camp,sky,dayNight,layout}.ts`
+  plus a `CampsiteScene.tsx` wrapper.
+- How the page palette transitions: CSS variables on the landing root are
+  fine.
+- Tuning the phone layout of the scene, including sun and moon placement on
+  narrow screens. The approved arc constants are for desktop.
+- Exact copy edits within the word budget and the approved lines.
+- Whether the closing section reuses a small, static, non-3D vignette.
+
+## Open questions for the owner
+
+1. **Rule 2 vs. auto-hold.** #105 continues the work to make cart sign-ins
+   succeed, and auto-hold stays admin-only for now. If auto-hold is ever
+   meant to reach users, rule 2 and the hero line "You always book it" would
+   become false, so the page would need to change with it. Should rule 2 be
+   a commitment ("we never will"), or "today we don't"?
