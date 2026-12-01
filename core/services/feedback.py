@@ -10,10 +10,13 @@ logger = logging.getLogger(__name__)
 
 def submit_feedback(user, page_path: str, message: str, settings) -> None:
     submitted_at = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    title = f"Feedback from {user.email}"
+    # The feedback repo is public, so the issue identifies the user by id only;
+    # look the email up in the admin dashboard. The email fallback below goes
+    # privately to the owner and keeps the address.
+    title = f"Feedback from user #{user.id}"
     body = (
         f"**Page:** {page_path}\n"
-        f"**User:** {user.email} (user_id={user.id})\n"
+        f"**User:** user_id={user.id}\n"
         f"**Submitted:** {submitted_at}\n\n"
         f"---\n{message}\n"
     )

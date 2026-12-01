@@ -24,7 +24,7 @@ const SECTIONS: { title: string; body: string[] }[] = [
     title: "Who we share it with",
     body: [
       "We don’t sell your data. We share only what’s needed to run the service: Recreation.gov (to check availability and hold sites), our email and Telegram delivery providers, and our hosting and monitoring providers.",
-      "Feedback you submit in the app may be filed as an issue in our issue tracker.",
+      "Feedback you submit in the app is filed as an issue in our public GitHub issue tracker. It includes the page you were on and an internal user number, but not your email address.",
     ],
   },
   {
@@ -43,7 +43,7 @@ export function PrivacyPage() {
       <main className="mx-auto max-w-3xl px-4 py-16 sm:px-6">
         <p className="font-code text-xs font-semibold uppercase tracking-[0.2em] text-campfire-500">Privacy</p>
         <h1 className="mt-3 font-display text-4xl font-extrabold tracking-tight text-forest-900">Privacy policy</h1>
-        <p className="mt-3 text-sm text-stone-500">Last updated October 7, 2026</p>
+        <p className="mt-3 text-sm text-stone-500">Last updated November 30, 2026</p>
         <p className="mt-6 leading-relaxed text-stone-700">
           CampBuddy is built and operated by {COMPANY.name}. We collect as little as we can to find you a campsite, and
           we treat the credentials you trust us with seriously.
