@@ -1,11 +1,9 @@
 import type { Config } from "tailwindcss";
 
 export default {
-  // `dark:` follows the site-wide mode (data-mode on <html>, see ModeContext).
-  // `:is()` keeps the specificity the old `dark` class strategy had, so night
-  // colors still beat responsive ones like md:bg-white. Pages are moving to the
-  // tokens below, which switch by themselves.
-  darkMode: ["variant", '&:is([data-mode="night"] *)'],
+  // No darkMode: every color is a token below, switched by data-mode on <html>
+  // (ModeContext). Tailwind's default would make `dark:` follow the device
+  // instead, so src/components/ui/tokensOnly.test.ts fails on any `dark:` class.
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
