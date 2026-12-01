@@ -107,6 +107,12 @@ What the owner approved in it:
   - slow auto-rotation
   - `OrbitControls` drag to rotate; zoom and pan disabled; polar angle
     limited
+  - *Builder's call, not reviewed in the prototype: drag-to-rotate is for
+    mouse and pen only.* On touch screens (`pointer: coarse`) the controls
+    are disabled and the canvas uses `touch-action: pan-y`, so a swipe over
+    the hero always scrolls the page and the island just auto-rotates.
+    Otherwise the hero, which fills most of a phone screen, would trap
+    scrolling. That's one of the anti-goals.
 - **Day / Night toggle** (a pill in the nav, sun and moon icons):
   - The switch is a ~1.6 s smoothstep transition of the background, the
     hemisphere and directional lights, fire intensity, the tent's inside
@@ -215,9 +221,21 @@ FOOTER     CampBuddy is built by Maite · campbuddy@maite.dev · Privacy ·
     try/catch, as a per-visitor convenience only; otherwise it follows the
     clock
   - it never touches the dashboard's theme setting
-- **Privacy page:** unchanged, except that its auto-hold wording stays
-  accurate. Auto-hold remains admin-only (`core/services/scans.py`
-  `_require_admin_for_autobook`).
+- **Privacy page (builder's call):**
+  - **Look:** `/privacy` keeps its fixed light palette. It shares the nav and
+    footer, so the nav takes a prop to hide the Day/Night toggle there.
+  - **Copy:** its cart and auto-hold lines are rewritten to match what the
+    product does. Auto-hold is admin-only (`core/services/scans.py`
+    `_require_admin_for_autobook`), so the Recreation.gov login and cart
+    lines say they apply only where auto-hold is enabled for an account,
+    currently admins only. The exact wording depends on the answer to the
+    open question below.
+- **Page metadata (builder's call):** rewrite the `index.html` title, meta
+  description and OG description to the new positioning. They currently say
+  we hold the site in your cart.
+- **Dashboard theme isolation (builder's call):** the dashboard's dark mode
+  puts a `dark` class on the document. The landing page's colors must come
+  only from its own day/night state, never from that class.
 
 ## Testing
 
