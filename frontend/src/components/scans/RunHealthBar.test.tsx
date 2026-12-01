@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { RunHealthBar, healthNote } from "./RunHealthBar";
+import { RunHealthBar, failureReason, healthNote } from "./RunHealthBar";
 import type { ScanRun } from "../../types";
 
 const NOW = new Date("2026-06-24T12:00:00Z");
@@ -51,5 +51,27 @@ describe("healthNote", () => {
     expect(healthNote([run(3, 1, "success"), run(2, 2, "error"), run(1, 3, "error")], NOW)).toBe(
       `2 failed checks, the last at ${at(2)}. We retried on the next run.`,
     );
+  });
+});
+
+describe("failure reasons", () => {
+  it("names the cause when the error says it clearly", () => {
+    const timedOut = { ...run(2, 2, "error"), error_message: "httpx.ReadTimeout: timed out" };
+    expect(healthNote([run(3, 1, "success"), timedOut], NOW)).toBe(
+      `One failed check at ${at(2)} (Recreation.gov timed out). We retried on the next run.`,
+    );
+  });
+
+  it.each([
+    ["httpx.ReadTimeout: timed out", "Recreation.gov timed out"],
+    ["HTTP 429 Too Many Requests", "Recreation.gov asked us to slow down"],
+    ["503 Service Unavailable", "Recreation.gov was down"],
+  ])("explains %s", (message, reason) => {
+    expect(failureReason(message)).toBe(reason);
+  });
+
+  it("doesn't guess when the error isn't clear", () => {
+    expect(failureReason("KeyError: 'campsites'")).toBeNull();
+    expect(failureReason(null)).toBeNull();
   });
 });

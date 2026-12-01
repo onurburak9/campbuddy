@@ -20,9 +20,10 @@ function Chart({ title, summary, days, children }: {
 }) {
   return (
     <div className="rounded-[18px] border border-line bg-surface px-[18px] py-4">
-      <div className="mb-2.5 flex items-baseline justify-between gap-2">
+      {/* Stacked, so a long title can't push one chart's bars below the others'. */}
+      <div className="mb-2.5">
         <p className="font-code text-[11px] font-semibold uppercase tracking-[0.08em] text-soft">{title}</p>
-        <p className="font-code text-xs text-soft">{summary}</p>
+        <p className="mt-0.5 font-code text-xs text-soft">{summary}</p>
       </div>
       <div role="img" aria-label={`${title}: ${summary}`} className="flex h-20 items-end gap-0.5">
         {children}

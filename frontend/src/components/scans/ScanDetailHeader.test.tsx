@@ -56,7 +56,14 @@ describe("ScanDetailHeader", () => {
     const { container } = wrap(<ScanDetailHeader scan={{ ...scanWithCampgrounds, rec_area_ids: [2991] }} onDeleted={vi.fn()} onEdit={vi.fn()} />);
     expect(container).not.toHaveTextContent(/2991|232447/);
     expect(await screen.findByText("Upper Pines · Yosemite National Park")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 1, name: "Yosemite" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 1, name: /^Yosemite · / })).toBeInTheDocument();
+  });
+
+  it("puts the dates after the name in the title", () => {
+    wrap(<ScanDetailHeader scan={scan} onDeleted={vi.fn()} onEdit={vi.fn()} />);
+    const title = screen.getByRole("heading", { level: 1 });
+    expect(title).toHaveTextContent(/^Yosemite · Jul 1 → 3$/);
+    expect(screen.getByText("Yosemite")).toBe(title.firstChild);
   });
 
   it("counts places when there are several", () => {

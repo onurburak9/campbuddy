@@ -100,3 +100,22 @@ export function describeSearchShort(
   const extra = complete.length > 1 ? ` +${complete.length - 1} more` : "";
   return `${parts.join(" · ")}${extra}`;
 }
+
+/**
+ * Just the dates, for a scan's title: "Jan 13 → 14", "Jul 30 → Aug 2", plus
+ * "+2 more" when there are more ranges. Same end rule as describeSearchShort.
+ */
+export function describeDatesShort(windows: SearchWindow[], nights: number): string | null {
+  const complete = windows.filter((w) => w.start_date && w.end_date && w.end_date > w.start_date);
+  if (complete.length === 0) return null;
+
+  const [first] = complete;
+  const windowNights = Math.round(
+    (atNoon(first.end_date).getTime() - atNoon(first.start_date).getTime()) / 86_400_000,
+  );
+  const to = windowNights === nights ? first.end_date : lastNight(first.end_date);
+  const sameMonth = first.start_date.slice(0, 7) === to.slice(0, 7);
+  const end = sameMonth ? String(atNoon(to).getDate()) : fmt(to, false);
+  const extra = complete.length > 1 ? ` +${complete.length - 1} more` : "";
+  return `${fmt(first.start_date, false)} → ${end}${extra}`;
+}

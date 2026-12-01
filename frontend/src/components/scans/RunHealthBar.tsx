@@ -27,11 +27,24 @@ export const HEALTH_CHECKS = 30;
 const cellColor = (outcome: RunOutcome | null) =>
   outcome === "error" ? "bg-warn" : outcome == null ? "bg-faint" : "bg-good";
 
+/**
+ * Why a check failed, in plain words, when the error says so clearly.
+ * Otherwise null: better to say nothing than to guess.
+ */
+export function failureReason(message: string | null): string | null {
+  if (!message) return null;
+  if (/timed? ?out|timeout/i.test(message)) return "Recreation.gov timed out";
+  if (/\b429\b|too many requests|rate.?limit/i.test(message)) return "Recreation.gov asked us to slow down";
+  if (/\b50[234]\b|service unavailable|bad gateway|maintenance/i.test(message)) return "Recreation.gov was down";
+  return null;
+}
+
 /** One plain line about the failures in the strip, newest first in `runs`. */
 export function healthNote(runs: ScanRun[], now?: Date): string {
   const failed = runs.filter((r) => r.outcome === "error");
   if (failed.length === 0) return runs.length === 1 ? "The check went through." : `All ${runs.length} checks went through.`;
-  const at = clockTime(failed[0].started_at, now);
+  const reason = failureReason(failed[0].error_message);
+  const at = `${clockTime(failed[0].started_at, now)}${reason ? ` (${reason})` : ""}`;
   const lastFailed = runs[0].outcome === "error";
   const next = lastFailed ? "We'll try again on the next run." : "We retried on the next run.";
   if (failed.length === 1) return `${lastFailed ? "The last check failed" : "One failed check"} at ${at}. ${next}`;

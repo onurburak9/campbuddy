@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { describeSearch, describeSearchShort } from "./describeSearch";
+import { describeSearch, describeSearchShort, describeDatesShort } from "./describeSearch";
 
 const NEXT_WEEKEND = [{ start_date: "2026-09-25", end_date: "2026-09-27" }];
 const ALL_OCTOBER = [{ start_date: "2026-10-01", end_date: "2026-11-01" }];
@@ -91,5 +91,21 @@ describe("describeSearchShort", () => {
       { start_date: "2026-10-02", end_date: "2026-10-04" },
     ];
     expect(describeSearchShort(two, 2, false)).toMatch(/\+1 more$/);
+  });
+});
+
+describe("describeDatesShort", () => {
+  it("says nothing without a complete window", () => {
+    expect(describeDatesShort([], 1)).toBeNull();
+  });
+  it("drops the repeated month and ends an exact stay on check-out", () => {
+    expect(describeDatesShort(NEXT_WEEKEND, 2)).toBe("Sep 25 → 27");
+  });
+  it("ends a wider range on the last bookable night", () => {
+    expect(describeDatesShort(ALL_OCTOBER, 1)).toBe("Oct 1 → 31");
+  });
+  it("names both months across a month end, and counts extra ranges", () => {
+    const windows = [{ start_date: "2026-07-30", end_date: "2026-08-02" }, ...NEXT_WEEKEND];
+    expect(describeDatesShort(windows, 3)).toBe("Jul 30 → Aug 2 +1 more");
   });
 });
