@@ -22,7 +22,7 @@ export function AdminPage() {
   if (user && !user.is_admin) return <Navigate to={DASHBOARD_PATH} replace />;
 
   return (
-    <div className="flex h-screen overflow-hidden bg-sand-50 dark:bg-[#0D0D0D]">
+    <div className="flex h-screen overflow-hidden bg-page">
       <IconSidebar
         onOpenScans={() => navigate(DASHBOARD_PATH)}
         open={sidebarOpen}

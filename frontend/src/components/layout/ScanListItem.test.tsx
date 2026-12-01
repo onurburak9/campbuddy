@@ -41,4 +41,19 @@ describe("ScanListItem", () => {
     expect(screen.getByRole("button")).toHaveTextContent("October trip");
     expect(screen.getByRole("button")).not.toHaveTextContent("night");
   });
+
+  it("says when a scan isn't watching, next to its faint dot", () => {
+    render(<ScanListItem scan={{ ...scan, status: "paused" }} selected={false} onClick={vi.fn()} />);
+    expect(screen.getByRole("button")).toHaveTextContent(/· paused$/);
+  });
+
+  it("says nothing extra for a scan that's watching", () => {
+    render(<ScanListItem scan={scan} selected={false} onClick={vi.fn()} />);
+    expect(screen.getByRole("button")).not.toHaveTextContent(/paused|completed/);
+  });
+
+  it("marks the open scan", () => {
+    render(<ScanListItem scan={scan} selected onClick={vi.fn()} />);
+    expect(screen.getByRole("button")).toHaveAttribute("aria-current", "page");
+  });
 });

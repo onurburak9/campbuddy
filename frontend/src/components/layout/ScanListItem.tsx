@@ -15,32 +15,29 @@ export function scanStatusTone(status: ScanStatus): "success" | "warning" | "neu
   }
 }
 
+/** A word for a scan that isn't watching, so the faint dot never carries the meaning alone. */
+const IDLE_WORD: Partial<Record<ScanStatus, string>> = { paused: "paused", completed: "completed" };
+
 export function ScanListItem({ scan, selected, onClick }: {
   scan: Scan; selected: boolean; onClick: () => void;
 }) {
   const summary = describeSearchShort(scan.search_windows, scan.nights, scan.weekends_only);
+  const meta = [summary, IDLE_WORD[scan.status]].filter(Boolean).join(" · ");
   return (
     <button
       onClick={onClick}
       aria-current={selected ? "page" : undefined}
       className={cn(
-        "flex w-full flex-col items-start gap-1 border-l-2 px-3 py-2.5 text-left transition-colors",
-        selected
-          ? "border-forest-600 bg-forest-50 dark:bg-[#222]"
-          : "border-transparent hover:bg-sand-100 dark:hover:bg-[#1f1f1f]"
+        "flex w-full flex-col items-start gap-[3px] rounded-[14px] p-3 text-left transition-colors",
+        "focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus",
+        selected ? "bg-listitem shadow-[inset_3px_0_0_var(--accent)]" : "hover:bg-raised"
       )}
     >
-      <span className="flex items-center gap-2">
+      <span className="flex min-w-0 max-w-full items-center gap-2">
         <StatusDot tone={scanStatusTone(scan.status)} />
-        <span className="truncate text-sm font-medium text-stone-800 dark:text-[#EEE]">
-          {scanTitle(scan)}
-        </span>
+        <span className="truncate text-[15px] font-bold text-ink">{scanTitle(scan)}</span>
       </span>
-      {summary && (
-        <span className="pl-4 text-xs text-stone-500 dark:text-[#888]">
-          {summary}
-        </span>
-      )}
+      {meta && <span className="text-[12.5px] leading-snug text-soft">{meta}</span>}
     </button>
   );
 }
