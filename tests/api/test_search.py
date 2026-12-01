@@ -84,3 +84,38 @@ def test_campsites_resolve_happy_path(auth_client):
     with patch("api.routes.search.search_svc.resolve_campsites", return_value=[{"id": 1, "name": "Site A1", "loop": "Loop A", "campground_id": 232447}]):
         resp = client.get("/api/v1/search/campsites/resolve", params={"ids": [1]})
     assert resp.status_code == 200
+
+
+COVERAGE = [{
+    "rec_area_id": 1076,
+    "covered": [{"id": 232254, "name": "Pinecrest"}],
+    "not_monitored": [{"id": 245558, "name": "Dardanelle Campground", "reason": "not_reservable"}],
+}]
+
+
+def test_coverage_requires_auth(client):
+    resp = client.get("/api/v1/search/recreation-areas/coverage", params={"ids": [1076]})
+    assert resp.status_code == 401
+
+
+def test_coverage_requires_ids(auth_client):
+    client, _ = auth_client
+    resp = client.get("/api/v1/search/recreation-areas/coverage")
+    assert resp.status_code == 422
+
+
+def test_coverage_happy_path(auth_client):
+    client, _ = auth_client
+    with patch("api.routes.search.search_svc.recreation_area_coverage", return_value=COVERAGE) as mock_cov:
+        resp = client.get("/api/v1/search/recreation-areas/coverage", params={"ids": [1076, 2991]})
+    assert resp.status_code == 200
+    assert resp.json() == COVERAGE
+    mock_cov.assert_called_once_with([1076, 2991])
+
+
+def test_coverage_upstream_failure_returns_502(auth_client):
+    from core.services.exceptions import UpstreamError
+    client, _ = auth_client
+    with patch("api.routes.search.search_svc.recreation_area_coverage", side_effect=UpstreamError("RIDB down")):
+        resp = client.get("/api/v1/search/recreation-areas/coverage", params={"ids": [1076]})
+    assert resp.status_code == 502

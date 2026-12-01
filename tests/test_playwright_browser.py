@@ -8,6 +8,7 @@ selectors the code actually drives, so a stale selector fails here.
 import json
 import re
 import logging
+from types import SimpleNamespace
 
 import pytest
 
@@ -75,8 +76,12 @@ class FakePage:
         self.listeners = {}
         self.facts = {"inner_width": 1440, "path": "/", "title": "Recreation.gov",
                       "modal_open": True, "header": [["BUTTON", "User: T. C.", "T. C."]],
-                      "headings": ["Verify your identity"]}
+                      "headings": ["Verify your identity"],
+                      "modal_text": "Log In to Recreation.gov Email Password Log In",
+                      "captcha_widget_rendered": False}
         self.screenshots = []
+        self.settled = []
+        self.settle_error = None
         self.screenshot_error = None
         self.video = None
         self.missing = set(missing_selectors)
@@ -129,6 +134,11 @@ class FakePage:
 
     def get_by_role(self, role, name=None, exact=False):
         return FakeLocator(self, f"role={role}[name={name}]")
+
+    def wait_for_timeout(self, ms):
+        if self.settle_error:
+            raise self.settle_error
+        self.settled.append(ms)
 
     def evaluate(self, script, *args):
         self.evaluated.append(script)
@@ -581,10 +591,85 @@ def test_context_does_not_spoof_client_hint_headers():
     assert not any(h.startswith("sec-ch-ua") for h in headers)
 
 
-def test_context_installs_the_stealth_init_script():
+def test_context_injects_no_fingerprint_script():
+    """patchright hides automation itself; a hand-patched navigator is a tell."""
     fake = FakeBrowser()
     browser._new_context(fake)
-    assert fake.context.init_scripts == [browser.STEALTH_JS]
+    assert fake.context.init_scripts == []
+
+
+def test_context_sends_no_extra_headers():
+    fake = FakeBrowser()
+    browser._new_context(fake)
+    assert "extra_http_headers" not in fake.context.kwargs
+
+
+def test_context_uses_the_real_window_instead_of_an_emulated_viewport():
+    fake = FakeBrowser()
+    browser._new_context(fake)
+    assert fake.context.kwargs["no_viewport"] is True
+    assert "viewport" not in fake.context.kwargs
+
+
+def test_launch_drives_google_chrome_when_installed(monkeypatch, tmp_path):
+    chrome = tmp_path / "chrome"
+    chrome.touch()
+    monkeypatch.setattr(browser, "CHROME_PATH", str(chrome))
+    monkeypatch.delenv("PLAYWRIGHT_CHANNEL", raising=False)
+    p = FakePlaywright()
+    browser._launch_browser(p)
+    assert p.chromium.browser.launch_kwargs["channel"] == "chrome"
+
+
+def test_launch_falls_back_to_bundled_chromium_without_chrome(monkeypatch, tmp_path):
+    """Chrome has no linux/arm64 build, so arm64 images don't have it."""
+    monkeypatch.setattr(browser, "CHROME_PATH", str(tmp_path / "missing"))
+    monkeypatch.delenv("PLAYWRIGHT_CHANNEL", raising=False)
+    p = FakePlaywright()
+    browser._launch_browser(p)
+    assert p.chromium.browser.launch_kwargs["channel"] is None
+
+
+def test_empty_channel_forces_bundled_chromium(monkeypatch, tmp_path):
+    chrome = tmp_path / "chrome"
+    chrome.touch()
+    monkeypatch.setattr(browser, "CHROME_PATH", str(chrome))
+    monkeypatch.setenv("PLAYWRIGHT_CHANNEL", "")
+    p = FakePlaywright()
+    browser._launch_browser(p)
+    assert p.chromium.browser.launch_kwargs["channel"] is None
+
+
+def test_explicit_channel_wins(monkeypatch, tmp_path):
+    monkeypatch.setattr(browser, "CHROME_PATH", str(tmp_path / "missing"))
+    monkeypatch.setenv("PLAYWRIGHT_CHANNEL", "chrome")
+    p = FakePlaywright()
+    browser._launch_browser(p)
+    assert p.chromium.browser.launch_kwargs["channel"] == "chrome"
+
+
+def test_launch_keeps_software_webgl_on_a_gpu_less_host():
+    """Without it a GPU-less browser has no WebGL at all; patchright drops it."""
+    assert "--enable-unsafe-swiftshader" in browser.LAUNCH_ARGS
+
+
+def test_launch_does_not_duplicate_patchrights_own_flags():
+    assert "--disable-blink-features=AutomationControlled" not in browser.LAUNCH_ARGS
+
+
+def test_browser_build_names_the_channel(monkeypatch):
+    """browser_type.name reads "chromium" for Chrome too."""
+    monkeypatch.setenv("PLAYWRIGHT_CHANNEL", "chrome")
+    page = SimpleNamespace(context=SimpleNamespace(browser=SimpleNamespace(
+        browser_type=SimpleNamespace(name="chromium"), version="143.0.7499.40")))
+    assert browser._browser_build(page) == "chrome/143.0.7499.40"
+
+
+def test_browser_build_without_a_channel_names_the_engine(monkeypatch):
+    monkeypatch.setenv("PLAYWRIGHT_CHANNEL", "")
+    page = SimpleNamespace(context=SimpleNamespace(browser=SimpleNamespace(
+        browser_type=SimpleNamespace(name="chromium"), version="147.0.7727.15")))
+    assert browser._browser_build(page) == "chromium/147.0.7727.15"
 
 
 # --------------------------------------------------------------------------
@@ -730,13 +815,16 @@ def test_the_marker_wait_also_stops_at_the_clock_deadline(mocker):
     assert marker_waits(page) < browser.LOGIN_TIMEOUT_MS // browser.LOGIN_POLL_MS
 
 
-def test_a_failure_saves_a_full_page_screenshot(debug_dir):
+def test_a_failure_saves_a_viewport_screenshot(debug_dir):
+    """Full-page capture resizes the page while it works; on the 1-vCPU VPS it
+    timed out at 10s and left the page shrunk for the rest of the video
+    (scan 25). The viewport is what the user would have seen anyway."""
     page = accepted_but_no_marker()
     with pytest.raises(LoginFailed):
         browser._login(page, "u@e.com", "s3cret")
     ((path, kwargs),) = page.screenshots
     assert path.startswith(str(debug_dir)) and path.endswith("-login.png")
-    assert kwargs["full_page"] is True
+    assert kwargs["full_page"] is False
     assert kwargs["timeout"] == debug_artifacts.SCREENSHOT_TIMEOUT_MS
 
 
@@ -963,3 +1051,166 @@ def test_a_redirect_to_a_verification_page_is_recorded(debug_dir):
     requests = json.loads(next(debug_dir.glob("*-login.json")).read_text())["requests_after_submit"]
     assert ["GET", "/account/verify-device", 200] in requests
     assert not any(path.endswith("app.js") for _, path, _ in requests)
+
+
+# --------------------------------------------------------------------------
+# After a 4xx, Recreation.gov renders "Additional Verification Required" and a
+# reCAPTCHA widget into the modal. Capture after they've had time to draw.
+# --------------------------------------------------------------------------
+
+def challenged_page(**kwargs):
+    return failing_login_page(lambda p: p.emit_response(AUTH_URL, 400, CHALLENGE_BODY), **kwargs)
+
+
+def test_a_rejection_settles_before_capturing():
+    page = challenged_page()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    assert page.settled == [browser.CHALLENGE_SETTLE_MS]
+    assert page.screenshots  # captured after the settle
+
+
+def test_no_settle_when_there_was_no_rejection():
+    for page in (failing_login_page(), accepted_but_no_marker()):
+        with pytest.raises(LoginFailed):
+            browser._login(page, "u@e.com", "s3cret")
+        assert page.settled == []
+
+
+def test_a_failing_settle_does_not_change_the_outcome():
+    page = challenged_page()
+    page.settle_error = RuntimeError("Target closed")
+    with pytest.raises(LoginFailed) as exc:
+        browser._login(page, "u@e.com", "s3cret")
+    assert exc.value.detail == "challenge_required"
+
+
+def test_the_settle_is_part_of_the_worst_case_budget():
+    assert browser.LOGIN_WORST_CASE_MS >= (
+        browser.NAV_TIMEOUT_MS + browser.FORM_TIMEOUT_MS + browser.TYPING_BUDGET_MS
+        + browser.LOGIN_TIMEOUT_MS + browser.CHALLENGE_SETTLE_MS
+        + debug_artifacts.SCREENSHOT_TIMEOUT_MS)
+
+
+def test_the_trace_also_starts_on_a_rejection(mocker, monkeypatch, debug_dir):
+    """A 4xx used to end the wait before the trace could start, so the one
+    case worth tracing had none."""
+    monkeypatch.setenv(debug_artifacts.DEBUG_MODES_ENV, "trace")
+    seen = {}
+
+    def work(page):
+        page.context = type("Ctx", (), {"tracing": FakeTracing()})()
+        page.missing.add(browser.LOGGED_IN_SELECTOR)
+
+        def on_submit(p):
+            seen["trace_at_submit"] = p.context.tracing.started
+            p.emit_response(AUTH_URL, 400, CHALLENGE_BODY)
+        page.click_effects[SUBMIT] = on_submit
+        seen["page"] = page
+        with pytest.raises(LoginFailed):
+            browser._login(page, "u@e.com", "s3cret")
+
+    run_session(mocker, work)
+    assert seen["trace_at_submit"] is None
+    assert seen["page"].context.tracing.started == {"screenshots": True, "snapshots": True}
+
+
+def test_the_verification_notice_and_widget_are_flagged_in_the_event(caplog):
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = challenged_page()
+    page.facts.update(
+        modal_text="Log In to Recreation.gov Additional Verification Required We weren't "
+                   "able to verify that you're human just yet. camper@example.com",
+        captcha_widget_rendered=True)
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    (line,) = login_events(caplog)
+    assert "verification_notice=true" in line
+    assert "captcha_widget=rendered" in line
+
+
+def test_absent_notice_and_widget_are_reported_as_such(caplog):
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = challenged_page()
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    (line,) = login_events(caplog)
+    assert "verification_notice=false" in line
+    assert "captcha_widget=absent" in line
+
+
+def test_modal_text_goes_to_the_local_file_never_to_the_event(debug_dir, caplog):
+    """The modal shows the typed email; it stays on the droplet."""
+    caplog.set_level(logging.INFO, logger="playwright_service.browser")
+    page = challenged_page()
+    page.facts["modal_text"] = "Additional Verification Required camper@example.com"
+    with pytest.raises(LoginFailed):
+        browser._login(page, "u@e.com", "s3cret")
+    assert all("camper@example.com" not in r.getMessage() for r in caplog.records)
+    assert all("Additional Verification" not in r.getMessage() for r in caplog.records)
+    facts = json.loads(next(debug_dir.glob("*-login.json")).read_text())
+    assert "Additional Verification Required" in facts["page"]["modal_text"]
+
+
+def test_page_facts_collect_the_modal_text_before_page_headings():
+    """Ten homepage headings crowded out the notice in scan 25's facts file."""
+    js = browser.PAGE_FACTS_JS
+    assert "modal_text" in js
+    assert js.index("modal_text") < js.index("headings")
+    assert js.index("[role=dialog]") < js.index("h1")
+
+
+def test_the_password_field_is_cleared_before_a_trace_starts(mocker, monkeypatch, debug_dir):
+    """Trace snapshots record input values. After a 4xx the modal stays open
+    with the password still in its field, so a real-Chromium run found the
+    password inside trace.zip. The auth request has already been sent, so
+    clearing the field cannot affect the sign-in."""
+    monkeypatch.setenv(debug_artifacts.DEBUG_MODES_ENV, "trace")
+    order = []
+
+    class RecordingTracing(FakeTracing):
+        def start(self, **kwargs):
+            order.append("trace")
+            super().start(**kwargs)
+
+    def work(page):
+        page.context = type("Ctx", (), {"tracing": RecordingTracing()})()
+        page.missing.add(browser.LOGGED_IN_SELECTOR)
+        real_evaluate = page.evaluate
+
+        def evaluate(script, *args):
+            if script == browser.CLEAR_PASSWORD_JS:
+                order.append("clear")
+            return real_evaluate(script, *args)
+        page.evaluate = evaluate
+        page.click_effects[SUBMIT] = lambda p: p.emit_response(AUTH_URL, 400, CHALLENGE_BODY)
+        with pytest.raises(LoginFailed):
+            browser._login(page, "u@e.com", "s3cret")
+
+    run_session(mocker, work)
+    assert order == ["clear", "trace"]
+
+
+def test_no_trace_starts_if_the_password_cannot_be_cleared(mocker, monkeypatch, debug_dir):
+    monkeypatch.setenv(debug_artifacts.DEBUG_MODES_ENV, "trace")
+    seen = {}
+
+    def work(page):
+        page.context = type("Ctx", (), {"tracing": FakeTracing()})()
+        page.missing.add(browser.LOGGED_IN_SELECTOR)
+        real_evaluate = page.evaluate
+
+        def evaluate(script, *args):
+            if script == browser.CLEAR_PASSWORD_JS:
+                raise RuntimeError("Execution context was destroyed")
+            return real_evaluate(script, *args)
+        page.evaluate = evaluate
+        page.click_effects[SUBMIT] = lambda p: p.emit_response(AUTH_URL, 400, CHALLENGE_BODY)
+        seen["page"] = page
+        with pytest.raises(LoginFailed) as exc:
+            browser._login(page, "u@e.com", "s3cret")
+        seen["detail"] = exc.value.detail
+
+    run_session(mocker, work)
+    assert seen["page"].context.tracing.started is None
+    assert seen["detail"] == "challenge_required"

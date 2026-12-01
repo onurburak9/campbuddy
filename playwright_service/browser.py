@@ -17,6 +17,7 @@ from playwright_service.login_outcome import (
     auth_error_text,
     classify_login,
     login_event,
+    has_verification_notice,
     looks_blocked,
     reply_shape,
 )
@@ -24,7 +25,7 @@ from playwright_service.login_outcome import (
 logger = logging.getLogger(__name__)
 
 try:
-    from playwright.sync_api import TimeoutError as PlaywrightTimeout
+    from patchright.sync_api import TimeoutError as PlaywrightTimeout
 except ImportError:  # pragma: no cover - sidecar-only dependency
     # The app venv deliberately excludes the browser stack (camply pins pydantic
     # v1, see ADR 005), but its unit tests still import this module.
@@ -60,6 +61,10 @@ LOGIN_TIMEOUT_MS = 45_000
 # The logged-in marker is polled rather than awaited in one 45s call, so a
 # rejection from the auth endpoint ends the wait as soon as it arrives.
 LOGIN_POLL_MS = 1_000
+# After a 4xx, Recreation.gov renders an "Additional Verification Required"
+# notice and a reCAPTCHA widget into the modal. Give them time to draw before
+# the failure is captured; scan 25's capture ran before the widget appeared.
+CHALLENGE_SETTLE_MS = 5_000
 ORDER_DETAILS_TIMEOUT_MS = 20_000
 # Human-like typing of email + password plus the jitters around it.
 TYPING_BUDGET_MS = 15_000
@@ -71,42 +76,32 @@ SITE_JITTER_BUDGET_MS = 5_000
 # when it didn't, the app gave up 7s before the sidecar answered and the
 # sign-in detail was lost (scan 24, Dec 1).
 LOGIN_WORST_CASE_MS = (NAV_TIMEOUT_MS + FORM_TIMEOUT_MS + TYPING_BUDGET_MS
-                       + LOGIN_TIMEOUT_MS + debug_artifacts.SCREENSHOT_TIMEOUT_MS)
+                       + LOGIN_TIMEOUT_MS + CHALLENGE_SETTLE_MS
+                       + debug_artifacts.SCREENSHOT_TIMEOUT_MS)
 SITE_WORST_CASE_MS = (NAV_TIMEOUT_MS + H1_TIMEOUT_MS + BANNER_TIMEOUT_MS
                       + CART_BUTTON_TIMEOUT_MS + ORDER_DETAILS_TIMEOUT_MS
                       + SITE_JITTER_BUDGET_MS)
 STOP_TIMEOUT_SECONDS = 30
 
-# Patches the most common headless-detection vectors. Deliberately does NOT
-# touch the user agent: overriding it while navigator.userAgentData still
-# reported the real build is what produced the "outdated browser" interstitial.
-STEALTH_JS = """
-() => {
-    Object.defineProperty(navigator, 'webdriver', {get: () => undefined});
+# Which browser build to drive. Google Chrome is the default: Playwright's
+# bundled Chromium renders through SwiftShader under Xvfb and fingerprints
+# unlike any real visitor — the leading suspect for reCAPTCHA's "additional
+# challenge required" rejections. Chrome has no linux/arm64 build, so when the
+# variable is unset and Chrome isn't installed (arm64 images, a dev laptop) the
+# bundled Chromium is used; set it to empty to force that. Resolved here rather
+# than in entrypoint.sh because `docker compose exec` bypasses the entrypoint.
+CHANNEL_ENV_VAR = "PLAYWRIGHT_CHANNEL"
+DEFAULT_CHANNEL = "chrome"
+# Where `patchright install chrome` puts Google Chrome on Linux.
+CHROME_PATH = "/opt/google/chrome/chrome"
 
-    Object.defineProperty(navigator, 'plugins', {
-        get: () => Object.assign([1,2,3,4,5], {__proto__: PluginArray.prototype})
-    });
-
-    Object.defineProperty(navigator, 'languages', {
-        get: () => ['en-US', 'en']
-    });
-
-    window.chrome = window.chrome || {
-        runtime: {},
-        loadTimes: () => {},
-        csi: () => {},
-        app: {}
-    };
-
-    // Realistic permission query (headless returns 'denied' for notifications by default)
-    const _origQuery = navigator.permissions.query.bind(navigator.permissions);
-    navigator.permissions.query = (p) =>
-        p.name === 'notifications'
-            ? Promise.resolve({state: 'default', onchange: null})
-            : _origQuery(p);
-}
-"""
+# The driver is patchright, a patched Playwright that removes the automation
+# tells itself (Runtime.enable leak, navigator.webdriver, --enable-automation
+# and friends). There is deliberately no fingerprint-patching init script: a
+# hand-rolled navigator.plugins or permissions.query override is itself a
+# fingerprint. The user agent is not touched either — overriding it while
+# navigator.userAgentData still reported the real build is what produced the
+# "outdated browser" interstitial.
 
 
 def _jitter(lo=300, hi=900):
@@ -133,9 +128,19 @@ def _set_search_session(page, check_in: date, check_out: date) -> None:
     }}""")
 
 
+def _channel() -> str | None:
+    configured = os.getenv(CHANNEL_ENV_VAR)
+    if configured is not None:
+        return configured.strip() or None
+    return DEFAULT_CHANNEL if os.path.exists(CHROME_PATH) else None
+
+
 def _browser_build(page) -> str | None:
+    # browser_type.name reads "chromium" for Chrome too; the channel is what
+    # tells the two apart in the recgov_login stream.
     try:
-        return f"{page.context.browser.browser_type.name}/{page.context.browser.version}"
+        name = _channel() or page.context.browser.browser_type.name
+        return f"{name}/{page.context.browser.version}"
     except Exception:
         return None
 
@@ -143,19 +148,33 @@ def _browser_build(page) -> str | None:
 MAX_LOGGED_REQUESTS = 50
 
 # Facts about the page at the moment a sign-in is given up on. inner_width,
-# path and modal_open go to Grafana; header and headings (which can show the
-# account holder's name) only to the local debug file.
-PAGE_FACTS_JS = """() => ({
-  inner_width: window.innerWidth,
-  path: location.pathname,
-  title: document.title,
-  modal_open: !!document.querySelector(%r),
-  header: [...document.querySelectorAll('header button, header a, nav button')].slice(0, 30)
-    .map(e => [e.tagName, e.getAttribute('aria-label'), (e.innerText || '').trim().slice(0, 60)]),
-  headings: [...document.querySelectorAll('[role=dialog], [role=alertdialog], [role=alert], h1, h2')]
-    .map(e => (e.innerText || '').trim().replace(/\\s+/g, ' ').slice(0, 200))
-    .filter(Boolean).slice(0, 10),
-})""" % PASSWORD_SELECTOR
+# path and modal_open go to Grafana, and modal_text only as the
+# verification_notice boolean. The texts themselves (the modal shows the typed
+# email; the header shows the account holder's name) go only to the local
+# debug file. The modal's own text comes first: in scan 25 ten homepage
+# headings crowded the notice out of `headings`.
+PAGE_FACTS_JS = """() => {
+  const field = document.querySelector(%r);
+  const modal = field && (field.closest('[role=dialog], [role=alertdialog], [aria-modal=true]')
+                          || field.closest('form'));
+  const text = e => (e.innerText || '').trim().replace(/\\s+/g, ' ');
+  const visible = e => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  return {
+    modal_text: modal ? text(modal).slice(0, 500) : null,
+    captcha_widget_rendered: [...document.querySelectorAll('iframe')]
+      .some(f => (f.src || '').includes('recaptcha') && visible(f)),
+    inner_width: window.innerWidth,
+    path: location.pathname,
+    title: document.title,
+    modal_open: !!field,
+    header: [...document.querySelectorAll('header button, header a, nav button')].slice(0, 30)
+      .map(e => [e.tagName, e.getAttribute('aria-label'), text(e).slice(0, 60)]),
+    headings: [
+      ...document.querySelectorAll('[role=dialog], [role=alertdialog], [role=alert]'),
+      ...document.querySelectorAll('h1, h2'),
+    ].map(e => text(e).slice(0, 200)).filter(Boolean).slice(0, 10),
+  };
+}""" % PASSWORD_SELECTOR
 
 
 def _watch_auth_replies(signals: dict):
@@ -197,6 +216,13 @@ def _watch_auth_replies(signals: dict):
     return on_response
 
 
+def _settle(page) -> None:
+    try:
+        page.wait_for_timeout(CHALLENGE_SETTLE_MS)
+    except Exception as e:  # evidence must never change the outcome
+        logger.warning("Challenge settle skipped: %s", type(e).__name__)
+
+
 def _drive_login(page, email: str, password: str, signals: dict) -> None:
     # /log-in redirects to the homepage and renders sign-in as a modal.
     page.goto(LOGIN_URL, wait_until="domcontentloaded", timeout=NAV_TIMEOUT_MS)
@@ -235,6 +261,10 @@ def _drive_login(page, email: str, password: str, signals: dict) -> None:
         except PlaywrightTimeout:
             status = signals["auth_status"]
             if status is not None and status >= 400:
+                # The one case worth tracing: start it before leaving, then let
+                # the challenge notice and widget draw before capture.
+                _start_trace(page)
+                _settle(page)
                 return
             if time.monotonic() >= deadline:
                 return
@@ -260,7 +290,9 @@ def _capture_failure(page, signals: dict, detail: str, facts: dict) -> str | Non
     written = False
     try:
         shot = directory / f"{sid}-login.png"
-        page.screenshot(path=str(shot), full_page=True,
+        # Viewport only: a full-page capture resizes the page while it works,
+        # and on the 1-vCPU VPS it timed out and left the page shrunk.
+        page.screenshot(path=str(shot), full_page=False,
                         timeout=debug_artifacts.SCREENSHOT_TIMEOUT_MS)
         debug_artifacts.restrict(shot)
         written = True
@@ -353,6 +385,10 @@ def _login_in_session(page, email: str, password: str) -> None:
             inner_width=facts.get("inner_width"),
             url_path=(facts.get("path") or "")[:80] or None,
             modal_open=None if "modal_open" not in facts else str(bool(facts["modal_open"])).lower(),
+            verification_notice=(None if "modal_text" not in facts else
+                                 str(has_verification_notice(facts["modal_text"])).lower()),
+            captcha_widget=(None if "captcha_widget_rendered" not in facts else
+                            "rendered" if facts["captcha_widget_rendered"] else "absent"),
             artifact=artifact,
         )
     if detail is not None:
@@ -422,30 +458,39 @@ def _add_all(page, sites: list[dict]) -> list[dict]:
     return results
 
 
+# patchright already adds --disable-blink-features=AutomationControlled and
+# strips --enable-automation. The window matches the Xvfb screen, so the site
+# renders its desktop layout (the selectors assume it).
+#
+# --enable-unsafe-swiftshader: the VPS has no GPU, and without this flag Chrome
+# exposes no WebGL at all — a far stronger bot signal than a software renderer.
+# Stock Playwright passes it by default; patchright drops it.
 LAUNCH_ARGS = [
-    "--disable-blink-features=AutomationControlled",
+    "--window-size=1440,900",
+    "--enable-unsafe-swiftshader",
     "--no-sandbox",
     "--disable-setuid-sandbox",
     "--disable-dev-shm-usage",
 ]
 
+# no_viewport: let the real window size through rather than emulating one.
+# No extra headers — Chrome sends its own Accept-Language from the locale.
 CONTEXT_OPTIONS = {
-    "viewport": {"width": 1440, "height": 900},
+    "no_viewport": True,
     "locale": "en-US",
     "timezone_id": "America/Los_Angeles",
-    "extra_http_headers": {"Accept-Language": "en-US,en;q=0.9"},
 }
 
 
 def _start_playwright():
-    from playwright.sync_api import sync_playwright
+    from patchright.sync_api import sync_playwright
 
     return sync_playwright().start()
 
 
 def _launch_browser(p):
     headless = os.getenv(HEADLESS_ENV_VAR, "false").lower() == "true"
-    return p.chromium.launch(headless=headless, args=LAUNCH_ARGS)
+    return p.chromium.launch(headless=headless, channel=_channel(), args=LAUNCH_ARGS)
 
 
 def _new_context(browser_, video_dir=None):
@@ -453,9 +498,7 @@ def _new_context(browser_, video_dir=None):
     if video_dir is not None:
         options["record_video_dir"] = str(video_dir)
         options["record_video_size"] = debug_artifacts.VIDEO_SIZE
-    context = browser_.new_context(**options)
-    context.add_init_script(STEALTH_JS)
-    return context
+    return browser_.new_context(**options)
 
 
 # One browser session (context) at a time runs on the browser thread, so the
@@ -476,11 +519,29 @@ def _current_session() -> dict:
     return _session_state["active"]
 
 
+# Trace snapshots record input values, and after a 4xx the login modal stays
+# open with the password still typed in. Clear the field (the auth request has
+# already gone, so this cannot affect the sign-in) before any snapshot exists.
+CLEAR_PASSWORD_JS = """() => {
+  const field = document.querySelector(%r);
+  if (field) field.value = '';
+  return !field || field.value === '';
+}""" % PASSWORD_SELECTOR
+
+
 def _start_trace(page) -> None:
     """Begin a trace once the auth reply has arrived: the request carrying the
-    password is over by then and never enters the trace."""
+    password is over by then, and the field holding it is cleared first, so
+    the password never enters the trace. If it can't be cleared, no trace."""
     session = _current_session()
     if session["trace_started"] or debug_artifacts.MODE_TRACE not in session["modes"]:
+        return
+    try:
+        if page.evaluate(CLEAR_PASSWORD_JS) is False:
+            logger.warning("Trace not started: password field not cleared")
+            return
+    except Exception as e:
+        logger.warning("Trace not started: %s", type(e).__name__)
         return
     try:
         page.context.tracing.start(screenshots=True, snapshots=True)

@@ -165,11 +165,14 @@ Recreation.gov applies multiple layers of bot detection. As of May 2026, headles
 
 ### Current mitigations (see `playwright_service/browser.py`)
 
-1. **Headed Chromium on an Xvfb display** — the single biggest lever. Headless is
+1. **Headed browser on an Xvfb display** — the single biggest lever. Headless is
    rejected silently: the sign-in form spins for ~30 s and **no auth request is
    ever sent**. Verified on both Chromium 125 and 147.
-2. **Manual `STEALTH_JS`** init script — `webdriver`, `plugins`, `languages`,
-   `chrome` runtime, and `permissions.query`
+2. **patchright driving Google Chrome** — patchright (a drop-in patched
+   Playwright) removes the `Runtime.enable` leak, `navigator.webdriver` and the
+   automation launch flags; Chrome replaces the SwiftShader-rendered bundled
+   Chromium. This replaced a manual `STEALTH_JS` init script, whose fake
+   `plugins` array and `permissions.query` override were fingerprints of their own.
 3. **No user-agent override.** Spoofing the UA string while `navigator.userAgentData`
    still reported the real build produced an *"outdated browser… may prevent you
    from making purchases"* interstitial. Let the real browser identify itself and

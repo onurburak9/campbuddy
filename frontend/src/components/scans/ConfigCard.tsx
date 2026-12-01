@@ -3,7 +3,9 @@ import { describeSearch } from "../../lib/describeSearch";
 import { EQUIPMENT_TYPE_LABELS } from "../../lib/equipmentTypes";
 import { cn } from "../../lib/cn";
 import { search } from "../../api/search";
-import { useResolvedNames } from "../../hooks/useResolvedNames";
+import { useResolvedItems, useResolvedNames } from "../../hooks/useResolvedNames";
+import { effectiveCoverage, pluralize, type AreaStatus } from "../../lib/coverage";
+import { useAreaCoverage } from "./CoverageSummary";
 import type { Scan } from "../../types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -12,27 +14,36 @@ function IdLinks({
   values,
   base,
   names,
+  note,
 }: {
   values: number[] | null | undefined;
   base: (id: number) => string;
   names: Map<number, string>;
+  note?: (id: number) => { text: string; warn: boolean } | null;
 }) {
   if (!values || !values.length) return <>—</>;
   return (
     <span className="inline-flex flex-wrap gap-x-2">
       {values.map((id) => {
         const name = names.get(id);
+        const extra = note?.(id);
         return (
-          <a
-            key={id}
-            href={base(id)}
-            target="_blank"
-            rel="noopener noreferrer"
-            title={`ID ${id}`}
-            className="text-forest-700 hover:underline dark:text-forest-400"
-          >
-            {name ?? `#${id}`}
-          </a>
+          <span key={id} className="whitespace-nowrap">
+            <a
+              href={base(id)}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`ID ${id}`}
+              className="text-forest-700 hover:underline dark:text-forest-400"
+            >
+              {name ?? `#${id}`}
+            </a>
+            {extra && (
+              <span className={cn("ml-1 text-xs", extra.warn ? "text-yellow-700 dark:text-yellow-300" : "text-stone-400")}>
+                ({extra.text})
+              </span>
+            )}
+          </span>
         );
       })}
     </span>
@@ -43,17 +54,11 @@ const AREA_URL = (id: number) => `https://www.recreation.gov/gateways/${id}`;
 const CAMPGROUND_URL = (id: number) => `https://www.recreation.gov/camping/campgrounds/${id}`;
 const CAMPSITE_URL = (id: number) => `https://www.recreation.gov/camping/campsites/${id}`;
 
-function countLabel(count: number, singular: string): string {
-  return `${count} ${singular}${count === 1 ? "" : "s"}`;
-}
-
-function targetSummary(scan: Scan): string | null {
-  const parts = [
-    scan.campground_ids?.length ? countLabel(scan.campground_ids.length, "campground") : null,
-    scan.rec_area_ids?.length ? countLabel(scan.rec_area_ids.length, "recreation area") : null,
-    scan.campsite_ids?.length ? countLabel(scan.campsite_ids.length, "campsite") : null,
-  ].filter(Boolean) as string[];
-  return parts.length ? `Monitoring ${parts.join(" across ")}` : null;
+function areaNote(status: AreaStatus | undefined): { text: string; warn: boolean } | null {
+  if (!status || status.kind === "unknown") return null;
+  if (status.kind === "full") return { text: `${status.coverage.covered.length} covered`, warn: false };
+  if (status.kind === "narrowed") return { text: "narrowed", warn: false };
+  return { text: "not scanned", warn: true };
 }
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -74,7 +79,6 @@ export function ConfigCard({ scan }: { scan: Scan }) {
     ]
       .filter(Boolean)
       .join(" · ") || "None";
-  const summary = targetSummary(scan);
   const searchSummary = describeSearch(
     scan.search_windows,
     scan.nights,
@@ -84,13 +88,38 @@ export function ConfigCard({ scan }: { scan: Scan }) {
 
   const recAreaNames = useResolvedNames(scan.rec_area_ids ?? [], search.resolveRecreationAreas);
   const campgroundNames = useResolvedNames(scan.campground_ids ?? [], search.resolveCampgrounds);
-  const campsiteNames = useResolvedNames(scan.campsite_ids ?? [], search.resolveCampsites);
+  const campsiteItems = useResolvedItems(scan.campsite_ids ?? [], search.resolveCampsites);
+  const campsiteNames = new Map((campsiteItems ?? []).map((c) => [c.id, c.name]));
+
+  const areaCoverage = useAreaCoverage(scan.rec_area_ids ?? []);
+  const coverage = effectiveCoverage(
+    {
+      recAreaIds: scan.rec_area_ids ?? [],
+      campgroundIds: scan.campground_ids ?? [],
+      campsites: (scan.campsite_ids ?? []).map((id) => ({
+        id,
+        campgroundId: campsiteItems?.find((c) => c.id === id)?.campground_id ?? null,
+      })),
+    },
+    areaCoverage.byArea,
+  );
+  const skippedCampgrounds = new Set(coverage.skippedCampgroundIds);
+  const partlySkipped =
+    skippedCampgrounds.size > 0 || [...coverage.areas.values()].some((a) => a.kind === "skipped");
 
   return (
     <div className="rounded-lg border border-sand-200 bg-white p-5 dark:border-[#222] dark:bg-[#1A1A1A]">
       <h3 className="mb-3 text-sm font-semibold text-stone-800 dark:text-[#EEE]">Configuration</h3>
-      {summary && (
-        <p className="mb-1 text-sm text-stone-600 dark:text-[#AAA]">{summary}</p>
+      {coverage.level && coverage.count !== null && (
+        <p data-testid="config-coverage" className="mb-1 text-sm text-stone-600 dark:text-[#AAA]">
+          Polls {pluralize(coverage.count, coverage.level)}
+        </p>
+      )}
+      {partlySkipped && (
+        <p role="status" className="mb-3 rounded-md bg-yellow-100 px-3 py-2 text-sm text-yellow-800 dark:bg-yellow-900/40 dark:text-yellow-300">
+          Part of this scan isn't scanned: the most specific level you picked replaces the broader ones. Edit it in
+          Settings, or make a separate scan.
+        </p>
       )}
       {searchSummary && (
         <p data-testid="config-search-summary" className="mb-3 text-sm font-medium text-forest-700 dark:text-forest-400">
@@ -99,8 +128,17 @@ export function ConfigCard({ scan }: { scan: Scan }) {
       )}
       <div className="space-y-2">
         <Row label="Provider">{scan.provider}</Row>
-        <Row label="Recreation areas"><IdLinks values={scan.rec_area_ids} base={AREA_URL} names={recAreaNames} /></Row>
-        <Row label="Campgrounds"><IdLinks values={scan.campground_ids} base={CAMPGROUND_URL} names={campgroundNames} /></Row>
+        <Row label="Recreation areas">
+          <IdLinks values={scan.rec_area_ids} base={AREA_URL} names={recAreaNames} note={(id) => areaNote(coverage.areas.get(id))} />
+        </Row>
+        <Row label="Campgrounds">
+          <IdLinks
+            values={scan.campground_ids}
+            base={CAMPGROUND_URL}
+            names={campgroundNames}
+            note={(id) => (skippedCampgrounds.has(id) ? { text: "not scanned", warn: true } : null)}
+          />
+        </Row>
         <Row label="Campsites"><IdLinks values={scan.campsite_ids} base={CAMPSITE_URL} names={campsiteNames} /></Row>
         <Row label="Search ranges">
           <span className="flex flex-wrap gap-1.5">
