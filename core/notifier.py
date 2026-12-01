@@ -7,7 +7,9 @@ from typing import Optional
 import requests
 
 # NotificationPayload is re-exported: runner and cli import it from here.
-from core.alerts import AlertScan, NotificationPayload, availability_email
+from core.alerts import (
+    AlertScan, NotificationPayload, availability_email, availability_telegram, digest_telegram,
+)
 from core.alerts import location_label as _location_label
 from core.email_layout import build_message
 from core.pii import mask_email
@@ -151,77 +153,13 @@ def send_email_digest(to: str, payloads: list[NotificationPayload], settings) ->
     logger.info("Digest email sent to %s (%d sites)", mask_email(to), len(payloads))
 
 
-def _telegram_digest_body(payloads: list[NotificationPayload]) -> str:
-    n = len(payloads)
-
-    date_ranges = list(dict.fromkeys((p.booking_date, p.booking_end_date) for p in payloads))
-    date_suffix = ""
-    if len(date_ranges) == 1:
-        start, end = date_ranges[0]
-        if start.month == end.month:
-            date_suffix = f" [{start.strftime('%b')} {start.day}-{end.day}]"
-        else:
-            date_suffix = f" [{start.strftime('%b')} {start.day}-{end.strftime('%b')} {end.day}]"
-
-    noun = "site" if n == 1 else "sites"
-    header = f"🏕 {n} {noun} available{date_suffix}"
-
-    by_facility: dict[str, list[NotificationPayload]] = {}
-    for p in payloads:
-        by_facility.setdefault(p.facility_name, []).append(p)
-
-    has_carted = any(p.cart_added for p in payloads)
-    footer = (
-        "✅ Complete payment within ~15 min"
-        if has_carted
-        else "⚠️ Book manually"
-    )
-
-    LIMIT = 4000
-    SUFFIX_RESERVE = 80
-
-    all_lines: list[str] = [header, ""]
-    for facility, group in by_facility.items():
-        all_lines.append(_location_label(group[0]))
-        for p in group:
-            prefix = "  ✅ " if p.cart_added else "  "
-            all_lines.append(f"{prefix}Site {p.site_name} — {p.booking_url}")
-
-    body = "\n".join(all_lines)
-    if len(body) + 1 + len(footer) <= LIMIT:
-        return body + "\n" + footer
-
-    included_count = 0
-    site_lines_total = sum(len(g) for g in by_facility.values())
-    accumulated = ""
-
-    for line in all_lines:
-        candidate = (accumulated + "\n" + line) if accumulated else line
-        is_site_line = line.startswith("  ✅ Site ") or line.startswith("  Site ")
-        suffix_needed = SUFFIX_RESERVE
-        if len(candidate) + suffix_needed > LIMIT:
-            break
-        accumulated = candidate
-        if is_site_line:
-            included_count += 1
-
-    remaining = site_lines_total - included_count
-    truncation_suffix = f"\n... and {remaining} more — see email."
-    # footer omitted in truncated path — the "see email" suffix serves the same purpose
-    return accumulated + truncation_suffix
-
-
 def send_telegram_digest(chat_id: str, payloads: list[NotificationPayload], settings) -> None:
     if not payloads:
         return
     if not settings.telegram_bot_token:
         logger.warning("Telegram token not set, skipping digest")
         return
-    text = _telegram_digest_body(payloads)
-    url = f"https://api.telegram.org/bot{settings.telegram_bot_token}/sendMessage"
-    resp = requests.post(url, json={"chat_id": chat_id, "text": text}, timeout=10)
-    if not resp.ok:
-        raise RuntimeError(f"Telegram API returned {resp.status_code}")
+    _telegram_post(chat_id, digest_telegram(payloads), settings)
     logger.info("Digest Telegram sent to %s (%d sites)", chat_id, len(payloads))
 
 
@@ -233,20 +171,17 @@ def send_email_available(to: str, payloads: list[NotificationPayload], settings,
     logger.info("Available email sent to %s (%d sites)", mask_email(to), len(payloads))
 
 
-def send_telegram_available(chat_id: str, payloads: list[NotificationPayload], settings, auto_book: bool) -> None:
-    if not payloads or not settings.telegram_bot_token:
-        return
-    n = len(payloads)
-    noun = "site" if n == 1 else "sites"
-    lines = [f"🏕 {n} {noun} available — book now", ""]
-    for p in payloads:
-        lines.append(f"  Site {p.site_name} — {p.booking_url}")
-    if auto_book:
-        lines.append("\n⏳ Auto-booking in progress — follow-up coming.")
+def _telegram_post(chat_id: str, text: str, settings) -> None:
     url = f"https://api.telegram.org/bot{settings.telegram_bot_token}/sendMessage"
-    resp = requests.post(url, json={"chat_id": chat_id, "text": "\n".join(lines)}, timeout=10)
+    resp = requests.post(url, json={"chat_id": chat_id, "text": text}, timeout=10)
     if not resp.ok:
         raise RuntimeError(f"Telegram API returned {resp.status_code}")
+
+
+def send_telegram_available(chat_id: str, payloads: list[NotificationPayload], settings) -> None:
+    if not payloads or not settings.telegram_bot_token:
+        return
+    _telegram_post(chat_id, availability_telegram(payloads), settings)
 
 
 def notify_available(scan, payloads: list[NotificationPayload], settings) -> None:
@@ -259,7 +194,7 @@ def notify_available(scan, payloads: list[NotificationPayload], settings) -> Non
             logger.error("Available email failed: %s", e)
     if scan.notify_via_telegram and scan.user.telegram_chat_id:
         try:
-            send_telegram_available(scan.user.telegram_chat_id, payloads, settings, scan.auto_book)
+            send_telegram_available(scan.user.telegram_chat_id, payloads, settings)
         except Exception as e:
             logger.error("Available Telegram failed: %s", e)
 
@@ -276,7 +211,7 @@ def notify_cart_results(scan, payloads: list[NotificationPayload], settings, sid
                 logger.error("Cart-results (unavailable) email failed: %s", e)
         if scan.notify_via_telegram and scan.user.telegram_chat_id:
             try:
-                send_telegram_available(scan.user.telegram_chat_id, payloads, settings, auto_book=False)
+                send_telegram_available(scan.user.telegram_chat_id, payloads, settings)
             except Exception as e:
                 logger.error("Cart-results (unavailable) Telegram failed: %s", e)
         return

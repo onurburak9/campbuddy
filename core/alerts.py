@@ -243,3 +243,60 @@ def availability_email(payloads: list[NotificationPayload], scan: AlertScan, bas
     text += [""] + footer_text(scan, base_url)
 
     return EmailParts(subject=subject, preheader=preheader, text="\n".join(text) + "\n", html=html_body)
+
+
+TELEGRAM_LIMIT = 4000
+_TELEGRAM_SUFFIX_RESERVE = 80
+TELEGRAM_CLOSING = "👉 Open the link and press Add to Cart now. Cancelled sites go fast."
+
+
+def _telegram_site_line(p: NotificationPayload) -> str:
+    mark = "✅ " if p.cart_added else ""
+    return f"{mark}Site {p.site_name} · {_day(p.booking_date)} – {_day(p.booking_end_date)} ({nights_label(p.nights)})"
+
+
+def _telegram_blocks(payloads: list[NotificationPayload]) -> list[str]:
+    groups = group_by_facility(payloads)
+    blocks = []
+    for _, group in groups:
+        for i, p in enumerate(group):
+            pin = f"📍 {location_label(p)}\n" if len(groups) > 1 and i == 0 else ""
+            blocks.append(f"{pin}{_telegram_site_line(p)}\n{site_link(p)}\n")
+    return blocks
+
+
+def _telegram_truncate(header: str, blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> str:
+    full = "\n".join([header, "", *blocks, footer])
+    if len(full) <= limit:
+        return full
+    kept: list[str] = []
+    used = len(header) + 2
+    for block in blocks:
+        if used + len(block) + 1 + _TELEGRAM_SUFFIX_RESERVE > limit:
+            break
+        kept.append(block)
+        used += len(block) + 1
+    remaining = len(blocks) - len(kept)
+    # The footer is dropped here: "see email" does the same job.
+    return "\n".join([header, "", *kept]) + f"\n... and {remaining} more — see email."
+
+
+def availability_telegram(payloads: list[NotificationPayload]) -> str:
+    header = f"🏕 {_sites(len(payloads))} just opened at {_where(group_by_facility(payloads))}"
+    return _telegram_truncate(header, _telegram_blocks(payloads), TELEGRAM_CLOSING)
+
+
+def cart_count_label(payloads: list[NotificationPayload]) -> str:
+    carted = sum(1 for p in payloads if p.cart_added)
+    verb = "is" if carted == 1 else "are"
+    return f"{carted} of {_sites(len(payloads))} {verb} in your Recreation.gov cart"
+
+
+def digest_telegram(payloads: list[NotificationPayload]) -> str:
+    carted = sum(1 for p in payloads if p.cart_added)
+    header = f"🏕 {cart_count_label(payloads)}"
+    footer = (
+        "✅ In your Recreation.gov cart — check out within ~15 min"
+        if carted else "👉 Open the links and press Add to Cart."
+    )
+    return _telegram_truncate(header, _telegram_blocks(payloads), footer)

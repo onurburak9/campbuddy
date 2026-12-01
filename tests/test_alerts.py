@@ -5,6 +5,8 @@ from core.alerts import (
     AlertScan,
     NotificationPayload,
     availability_email,
+    availability_telegram,
+    digest_telegram,
     format_stay,
 )
 
@@ -178,3 +180,63 @@ def test_alert_scan_from_scan_parses_iso_windows():
     scan.search_windows = [{"start_date": "2027-01-08", "end_date": "2027-01-31"}]
     a = AlertScan.from_scan(scan)
     assert a == AlertScan(42, "Winter trip", [(date(2027, 1, 8), date(2027, 1, 31))], 3)
+
+
+# ---------------------------------------------------------------------------
+# Telegram
+# ---------------------------------------------------------------------------
+
+TG_CLOSING = "👉 Open the link and press Add to Cart now. Cancelled sites go fast."
+DATED_42035 = "https://www.recreation.gov/camping/campsites/42035?startDate=01%2F13%2F2027&endDate=01%2F16%2F2027"
+
+
+def test_telegram_order_site_dates_then_link():
+    assert availability_telegram([_p()]).splitlines() == [
+        "🏕 1 site just opened at Acorn Campground",
+        "",
+        "Site 088 · Wed, Jan 13 – Sat, Jan 16 (3 nights)",
+        DATED_42035,
+        "",
+        TG_CLOSING,
+    ]
+
+
+def test_telegram_groups_with_pin_when_multiple_campgrounds():
+    text = availability_telegram([_p(url_id=1), _p(facility="Oak Knoll Campground", site="A12", url_id=2)])
+    lines = text.splitlines()
+    assert lines[0] == "🏕 2 sites just opened at 2 campgrounds"
+    acorn = lines.index("📍 Acorn Campground, New Hogan Lake")
+    oak = lines.index("📍 Oak Knoll Campground, New Hogan Lake")
+    assert acorn < lines.index("Site 088 · Wed, Jan 13 – Sat, Jan 16 (3 nights)") < oak
+    assert "📍" not in availability_telegram([_p()])
+
+
+def test_telegram_no_autobook_wording():
+    text = availability_telegram([_p()])
+    assert "uto-book" not in text
+    assert "⏳" not in text
+
+
+def test_telegram_truncates_many_sites():
+    text = availability_telegram([_p(site=str(i), url_id=i) for i in range(60)])
+    assert len(text) <= 4000
+    assert text.endswith("more — see email.")
+
+
+def test_telegram_unnamed_or_odd_names_are_plain_text():
+    text = availability_telegram([_p(facility="Acorn <b> & Co")])
+    assert "Acorn <b> & Co" in text
+
+
+def test_digest_telegram_marks_carted():
+    text = digest_telegram([_p(site="088", url_id=1, cart_added=True), _p(site="104", url_id=2)])
+    lines = text.splitlines()
+    assert lines[0] == "🏕 1 of 2 sites is in your Recreation.gov cart"
+    assert "✅ Site 088 · Wed, Jan 13 – Sat, Jan 16 (3 nights)" in lines
+    assert "Site 104 · Wed, Jan 13 – Sat, Jan 16 (3 nights)" in lines
+    assert lines[-1] == "✅ In your Recreation.gov cart — check out within ~15 min"
+
+
+def test_digest_telegram_footer_when_nothing_carted():
+    text = digest_telegram([_p()])
+    assert text.splitlines()[-1] == "👉 Open the links and press Add to Cart."

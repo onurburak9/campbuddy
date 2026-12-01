@@ -261,7 +261,7 @@ def test_digest_telegram_lists_all_sites(mocker):
     ]
     send_telegram_digest("123456", payloads, make_settings())
     text = mock_post.call_args[1]["json"]["text"]
-    assert "3 sites available" in text
+    assert "0 of 3 sites are in your Recreation.gov cart" in text
     assert "Chilkoot" in text
     assert "Forks" in text
     assert "https://www.recreation.gov/camping/campsites/23" in text
@@ -271,10 +271,13 @@ def test_digest_telegram_lists_all_sites(mocker):
 def test_digest_telegram_includes_recreation_area(mocker):
     mock_post = mocker.patch("core.notifier.requests.post")
     mock_post.return_value.ok = True
-    payloads = [make_payload_at(recreation_area="Chugach National Forest")]
+    payloads = [
+        make_payload_at(recreation_area="Chugach National Forest"),
+        make_payload_at(facility="Forks", site="5"),
+    ]
     send_telegram_digest("123456", payloads, make_settings())
     text = mock_post.call_args[1]["json"]["text"]
-    assert "Chilkoot, Chugach National Forest" in text
+    assert "📍 Chilkoot, Chugach National Forest" in text
 
 
 def test_digest_telegram_skips_when_no_token(mocker):
@@ -314,7 +317,7 @@ def test_digest_telegram_cross_month_dates(mocker):
     payloads = [make_payload_at(check_in=date(2026, 7, 30), check_out=date(2026, 8, 1))]
     send_telegram_digest("123456", payloads, make_settings())
     text = mock_post.call_args[1]["json"]["text"]
-    assert "Jul 30-Aug 1" in text
+    assert "Thu, Jul 30 – Sat, Aug 1" in text
 
 
 # ---------------------------------------------------------------------------
@@ -536,7 +539,7 @@ def test_available_email_logs_mask_the_recipient(mocker, caplog):
 
 def test_telegram_available_skips_when_no_token(mocker):
     mock_post = mocker.patch("core.notifier.requests.post")
-    send_telegram_available("123", [_payload()], make_settings(telegram_bot_token=""), False)
+    send_telegram_available("123", [_payload()], make_settings(telegram_bot_token=""))
     mock_post.assert_not_called()
 
 
@@ -545,4 +548,4 @@ def test_telegram_available_raises_on_api_error(mocker):
     mock_post.return_value.ok = False
     mock_post.return_value.status_code = 403
     with pytest.raises(RuntimeError, match="403"):
-        send_telegram_available("123", [_payload()], make_settings(), False)
+        send_telegram_available("123", [_payload()], make_settings())
