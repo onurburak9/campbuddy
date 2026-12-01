@@ -184,6 +184,8 @@ scans
   days_of_week (JSON list[int]), weekends_only
   notify_via_email, notify_via_telegram, notify_on_new_only
   created_at (timezone-aware), deleted_at (soft-delete, nullable)
+  last_run_at — not a column: MAX(scan_runs.started_at), a deferred
+    column_property that list_scans loads in the same query
 
 scan_runs                          ← always written, every execution
   id, scan_id→scans (indexed)

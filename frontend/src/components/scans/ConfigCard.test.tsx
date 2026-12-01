@@ -25,7 +25,7 @@ const scan: Scan = {
   polling_interval: 600, rec_area_ids: null, campground_ids: [10357105, 10357111],
   campsite_ids: null, search_windows: [{ start_date: "2026-07-03", end_date: "2026-07-05", expired: false }],
   nights: 2, days_of_week: [4, 5], weekends_only: false, equipment_types: null, notify_via_email: true,
-  notify_via_telegram: false, notify_on_new_only: true, auto_book: false, created_at: "2026-06-01T00:00:00Z",
+  notify_via_telegram: false, notify_on_new_only: true, auto_book: false, created_at: "2026-06-01T00:00:00Z", last_run_at: null,
 };
 
 const scanWithAllIds: Scan = {

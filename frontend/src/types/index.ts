@@ -62,6 +62,8 @@ export interface Scan {
   /** Auto-hold: add matching sites to the user's Recreation.gov cart. Admin-only for now. */
   auto_book: boolean;
   created_at: string;
+  /** When the newest run started; null before the first run. */
+  last_run_at: string | null;
 }
 
 export interface ScanRun {

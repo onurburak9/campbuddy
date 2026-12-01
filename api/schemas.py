@@ -176,6 +176,7 @@ class ScanResponse(BaseModel):
     notify_on_new_only: bool
     auto_book: bool
     created_at: datetime
+    last_run_at: Optional[datetime] = None
 
     class Config:
         orm_mode = True

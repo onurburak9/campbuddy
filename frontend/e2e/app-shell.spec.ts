@@ -47,6 +47,18 @@ for (const mode of ["day", "night"] as const) {
   });
 }
 
+test("the scan list says when a watching scan last checked", async ({ page }) => {
+  const twoMinutesAgo = new Date(Date.now() - 2 * 60_000).toISOString();
+  await mockApi(page, undefined, {
+    scans: [makeScan({ last_run_at: twoMinutesAgo }), makeScan({ id: 23, name: "Upper Pines", status: "paused", last_run_at: twoMinutesAgo })],
+  });
+  await page.goto("/scans/22");
+
+  await expect(scanList(page).getByRole("button", { name: /Yosemite July/ })).toContainText("checked 2 min ago");
+  // A paused scan says it's paused, not when it last looked.
+  await expect(scanList(page).getByRole("button", { name: /Upper Pines/ })).not.toContainText("checked");
+});
+
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

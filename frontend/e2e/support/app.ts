@@ -31,7 +31,7 @@ export function makeScan(overrides: Row = {}): Row {
     search_windows: [{ start_date: isoDaysFromToday(30), end_date: isoDaysFromToday(33), expired: false }],
     nights: 2, days_of_week: null, weekends_only: false, equipment_types: null,
     notify_via_email: true, notify_via_telegram: false, notify_on_new_only: true, auto_book: false,
-    created_at: new Date().toISOString(),
+    created_at: new Date().toISOString(), last_run_at: null,
     ...overrides,
   };
 }
