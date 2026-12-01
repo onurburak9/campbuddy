@@ -102,7 +102,9 @@ def chip(text_html: str, side_html: str = "") -> str:
 def button(href: str, label: str) -> str:
     return (
         '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>'
-        f'<td class="cb-btn" align="center" bgcolor="{BUTTON}" style="background:{BUTTON};border-radius:8px;">'
+        f'<td class="cb-btn" align="center" bgcolor="{BUTTON}" style="background:{BUTTON};border-radius:8px;'
+        # Outlook's Word renderer ignores padding on <a>; mso-padding-alt pads the cell there only.
+        'mso-padding-alt:14px 18px;">'
         f'<a href="{esc(href)}" style="display:block;padding:14px 18px;{_font(16, 700, 1.2)}'
         f'color:#ffffff;text-decoration:none;">{esc(label)}</a></td></tr></table>'
     )

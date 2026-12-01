@@ -230,7 +230,7 @@ def test_digest_telegram_lists_all_sites(mocker):
         make_payload_at(facility="Chilkoot", site="24"),
         make_payload_at(facility="Forks", site="5"),
     ]
-    send_telegram_digest("123456", payloads, make_settings())
+    send_telegram_digest("123456", payloads, make_settings(), DIGEST_SCAN)
     text = mock_post.call_args[1]["json"]["text"]
     assert "0 of 3 sites are in your Recreation.gov cart" in text
     assert "Chilkoot" in text
@@ -246,7 +246,7 @@ def test_digest_telegram_includes_recreation_area(mocker):
         make_payload_at(recreation_area="Chugach National Forest"),
         make_payload_at(facility="Forks", site="5"),
     ]
-    send_telegram_digest("123456", payloads, make_settings())
+    send_telegram_digest("123456", payloads, make_settings(), DIGEST_SCAN)
     text = mock_post.call_args[1]["json"]["text"]
     assert "📍 Chilkoot, Chugach National Forest" in text
 
@@ -254,13 +254,13 @@ def test_digest_telegram_includes_recreation_area(mocker):
 def test_digest_telegram_skips_when_no_token(mocker):
     mock_post = mocker.patch("core.notifier.requests.post")
     payloads = [make_payload_at()]
-    send_telegram_digest("123456", payloads, make_settings(telegram_bot_token=""))
+    send_telegram_digest("123456", payloads, make_settings(telegram_bot_token=""), DIGEST_SCAN)
     mock_post.assert_not_called()
 
 
 def test_digest_telegram_noop_when_empty(mocker):
     mock_post = mocker.patch("core.notifier.requests.post")
-    send_telegram_digest("123456", [], make_settings())
+    send_telegram_digest("123456", [], make_settings(), DIGEST_SCAN)
     mock_post.assert_not_called()
 
 
@@ -268,10 +268,10 @@ def test_digest_telegram_truncates_long_message(mocker):
     mock_post = mocker.patch("core.notifier.requests.post")
     mock_post.return_value.ok = True
     payloads = [make_payload_at(site=str(i)) for i in range(200)]
-    send_telegram_digest("123456", payloads, make_settings())
+    send_telegram_digest("123456", payloads, make_settings(), DIGEST_SCAN)
     text = mock_post.call_args[1]["json"]["text"]
     assert len(text) <= 4096
-    assert "more — see email" in text
+    assert "more — see all: https://cb.example.com/scans/1/results" in text
 
 
 def test_digest_telegram_raises_on_api_error(mocker):
@@ -279,14 +279,14 @@ def test_digest_telegram_raises_on_api_error(mocker):
     mock_post.return_value.ok = False
     mock_post.return_value.status_code = 429
     with pytest.raises(RuntimeError, match="429"):
-        send_telegram_digest("123456", [make_payload_at()], make_settings())
+        send_telegram_digest("123456", [make_payload_at()], make_settings(), DIGEST_SCAN)
 
 
 def test_digest_telegram_cross_month_dates(mocker):
     mock_post = mocker.patch("core.notifier.requests.post")
     mock_post.return_value.ok = True
     payloads = [make_payload_at(check_in=date(2026, 7, 30), check_out=date(2026, 8, 1))]
-    send_telegram_digest("123456", payloads, make_settings())
+    send_telegram_digest("123456", payloads, make_settings(), DIGEST_SCAN)
     text = mock_post.call_args[1]["json"]["text"]
     assert "Thu, Jul 30 – Sat, Aug 1" in text
 
@@ -474,7 +474,7 @@ def test_available_email_logs_mask_the_recipient(mocker, caplog):
 
 def test_telegram_available_skips_when_no_token(mocker):
     mock_post = mocker.patch("core.notifier.requests.post")
-    send_telegram_available("123", [_payload()], make_settings(telegram_bot_token=""))
+    send_telegram_available("123", [_payload()], make_settings(telegram_bot_token=""), DIGEST_SCAN)
     mock_post.assert_not_called()
 
 
@@ -483,7 +483,7 @@ def test_telegram_available_raises_on_api_error(mocker):
     mock_post.return_value.ok = False
     mock_post.return_value.status_code = 403
     with pytest.raises(RuntimeError, match="403"):
-        send_telegram_available("123", [_payload()], make_settings())
+        send_telegram_available("123", [_payload()], make_settings(), DIGEST_SCAN)
 
 
 

@@ -193,7 +193,7 @@ DATED_42035 = "https://www.recreation.gov/camping/campsites/42035?startDate=01%2
 
 
 def test_telegram_order_site_dates_then_link():
-    assert availability_telegram([_p()]).splitlines() == [
+    assert availability_telegram([_p()], SCAN, BASE).splitlines() == [
         "🏕 1 site just opened at Acorn Campground",
         "",
         "Site 088 · Wed, Jan 13 – Sat, Jan 16 (3 nights)",
@@ -204,34 +204,34 @@ def test_telegram_order_site_dates_then_link():
 
 
 def test_telegram_groups_with_pin_when_multiple_campgrounds():
-    text = availability_telegram([_p(url_id=1), _p(facility="Oak Knoll Campground", site="A12", url_id=2)])
+    text = availability_telegram([_p(url_id=1), _p(facility="Oak Knoll Campground", site="A12", url_id=2)], SCAN, BASE)
     lines = text.splitlines()
     assert lines[0] == "🏕 2 sites just opened at 2 campgrounds"
     acorn = lines.index("📍 Acorn Campground, New Hogan Lake")
     oak = lines.index("📍 Oak Knoll Campground, New Hogan Lake")
     assert acorn < lines.index("Site 088 · Wed, Jan 13 – Sat, Jan 16 (3 nights)") < oak
-    assert "📍" not in availability_telegram([_p()])
+    assert "📍" not in availability_telegram([_p()], SCAN, BASE)
 
 
 def test_telegram_no_autobook_wording():
-    text = availability_telegram([_p()])
+    text = availability_telegram([_p()], SCAN, BASE)
     assert "uto-book" not in text
     assert "⏳" not in text
 
 
 def test_telegram_truncates_many_sites():
-    text = availability_telegram([_p(site=str(i), url_id=i) for i in range(60)])
+    text = availability_telegram([_p(site=str(i), url_id=i) for i in range(60)], SCAN, BASE)
     assert len(text) <= 4000
-    assert text.endswith("more — see email.")
+    assert text.endswith("more — see all: https://cb.example.com/scans/42/results")
 
 
 def test_telegram_unnamed_or_odd_names_are_plain_text():
-    text = availability_telegram([_p(facility="Acorn <b> & Co")])
+    text = availability_telegram([_p(facility="Acorn <b> & Co")], SCAN, BASE)
     assert "Acorn <b> & Co" in text
 
 
 def test_digest_telegram_marks_carted():
-    text = digest_telegram([_p(site="088", url_id=1, cart_added=True), _p(site="104", url_id=2)])
+    text = digest_telegram([_p(site="088", url_id=1, cart_added=True), _p(site="104", url_id=2)], SCAN, BASE)
     lines = text.splitlines()
     assert lines[0] == "🏕 1 of 2 sites is in your Recreation.gov cart"
     assert "✅ Site 088 · Wed, Jan 13 – Sat, Jan 16 (3 nights)" in lines
@@ -240,7 +240,7 @@ def test_digest_telegram_marks_carted():
 
 
 def test_digest_telegram_footer_when_nothing_carted():
-    text = digest_telegram([_p()])
+    text = digest_telegram([_p()], SCAN, BASE)
     assert text.splitlines()[-1] == "👉 Open the links and press Add to Cart."
 
 
@@ -321,3 +321,39 @@ def test_scan_stopped_email_escapes_scan_name():
     parts = scan_stopped_email(AlertScan(42, "<b>me</b>", [], 1), BASE)
     assert "&lt;b&gt;me&lt;/b&gt;" in parts.html
     assert "<b>me</b>" not in parts.html
+
+
+# ---------------------------------------------------------------------------
+# Final-review fixes
+# ---------------------------------------------------------------------------
+
+
+def test_large_alert_stays_under_gmail_clip_limit():
+    payloads = [_p(site=str(i), url_id=i) for i in range(60)]
+    parts = availability_email(payloads, SCAN, BASE)
+    assert len(parts.html.encode("utf-8")) < 100_000
+    assert parts.html.count("Book this site now →") == 25
+    assert "…and 35 more sites" in parts.html
+    assert 'href="https://cb.example.com/scans/42/results"' in parts.html
+    assert "Pause or edit this scan" in parts.html
+    assert sum(1 for line in parts.text.splitlines() if line.startswith("Site ")) == 60
+
+
+def test_large_digest_is_capped_too():
+    parts = digest_email([_p(site=str(i), url_id=i) for i in range(60)], SCAN, BASE)
+    assert len(parts.html.encode("utf-8")) < 100_000
+    assert "…and 35 more sites" in parts.html
+
+
+def test_telegram_truncation_points_to_scan_results_not_email():
+    text = availability_telegram([_p(site=str(i), url_id=i) for i in range(60)], SCAN, BASE)
+    assert len(text) <= 4000
+    assert text.endswith("more — see all: https://cb.example.com/scans/42/results")
+    assert "see email" not in text
+
+
+def test_rv_acronym_kept_in_site_type():
+    parts = availability_email([_p(campsite_type="RV ELECTRIC")], SCAN, BASE)
+    assert "RV electric" in parts.text
+    assert "Rv electric" not in parts.html
+    assert "Standard nonelectric" in availability_email([_p()], SCAN, BASE).text

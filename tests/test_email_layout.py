@@ -37,3 +37,7 @@ def test_button_is_table_cell_with_escaped_href():
 
 def test_esc_escapes_quotes():
     assert esc('<a "b">&') == "&lt;a &quot;b&quot;&gt;&amp;"
+
+
+def test_button_pads_the_cell_for_outlook():
+    assert "mso-padding-alt:14px 18px" in button("https://x", "Go")

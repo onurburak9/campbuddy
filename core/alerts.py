@@ -53,6 +53,9 @@ _HOW_THIS_WORKS = [
          "CampBuddy keeps watching and will alert you if another opens."),
 ]
 NOT_AFFILIATED = "CampBuddy is not affiliated with Recreation.gov."
+# Gmail clips HTML bodies past ~102 KB, hiding everything below the cut (the
+# How-this-works box and the pause link). Each card is ~2.2 KB, so cap them.
+MAX_EMAIL_CARDS = 25
 BOOK_BUTTON = "Book this site now →"
 
 
@@ -117,8 +120,15 @@ def _mdy(d: date) -> str:
     return d.strftime("%m/%d/%Y")
 
 
+_KEEP_UPPER = {"rv", "ada"}
+
+
 def _type_label(p: NotificationPayload) -> str:
-    return p.campsite_type.capitalize() if p.campsite_type else ""
+    words = (p.campsite_type or "").lower().split()
+    words = [w.upper() if w in _KEEP_UPPER else w for w in words]
+    if words and words[0].lower() not in _KEEP_UPPER:
+        words[0] = words[0].capitalize()
+    return " ".join(words)
 
 
 def _window(start: date, end: date) -> str:
@@ -204,6 +214,22 @@ def _group_text_header(p: NotificationPayload) -> list[str]:
     return [label, "-" * len(label)]
 
 
+def _capped_cards(groups, render, base_url: str, scan: AlertScan) -> str:
+    html_out, shown = "", 0
+    total = sum(len(g) for _, g in groups)
+    for facility, group in groups:
+        if shown >= MAX_EMAIL_CARDS:
+            break
+        html_out += section_title(_eyebrow(group[0]), facility)
+        for p in group[: MAX_EMAIL_CARDS - shown]:
+            html_out += render(p)
+            shown += 1
+    if total > shown:
+        more = link(scan_url(base_url, scan.id, "results"), "see them all on your scan")
+        html_out += para(f"…and {total - shown} more sites — {more}.", margin="4px 0 12px")
+    return html_out
+
+
 def _preheader(payloads: list[NotificationPayload], tail: str) -> str:
     who = f"Site {payloads[0].site_name}" if len(payloads) == 1 else _sites(len(payloads))
     r = single_range(payloads)
@@ -223,9 +249,7 @@ def availability_email(payloads: list[NotificationPayload], scan: AlertScan, bas
     content = heading(esc(title)) + para(
         f"{_found_by_html(scan)} · {link(view_url, 'View scan')}", muted=True, margin="8px 0 0",
     )
-    for facility, group in groups:
-        content += section_title(_eyebrow(group[0]), facility)
-        content += "".join(_site_card(p) for p in group)
+    content += _capped_cards(groups, _site_card, base_url, scan)
     how_items = [
         (f"<b>{esc(lead)}</b>{esc(rest)}" if lead else esc(rest)).replace("Add to Cart", "<b>Add to Cart</b>")
         for lead, rest in _HOW_THIS_WORKS
@@ -265,25 +289,28 @@ def _telegram_blocks(payloads: list[NotificationPayload]) -> list[str]:
     return blocks
 
 
-def _telegram_truncate(header: str, blocks: list[str], footer: str, limit: int = TELEGRAM_LIMIT) -> str:
+def _telegram_truncate(header: str, blocks: list[str], footer: str, more_url: str,
+                       limit: int = TELEGRAM_LIMIT) -> str:
     full = "\n".join([header, "", *blocks, footer])
     if len(full) <= limit:
         return full
     kept: list[str] = []
     used = len(header) + 2
     for block in blocks:
-        if used + len(block) + 1 + _TELEGRAM_SUFFIX_RESERVE > limit:
+        if used + len(block) + 1 + _TELEGRAM_SUFFIX_RESERVE + len(more_url) > limit:
             break
         kept.append(block)
         used += len(block) + 1
     remaining = len(blocks) - len(kept)
-    # The footer is dropped here: "see email" does the same job.
-    return "\n".join([header, "", *kept]) + f"\n... and {remaining} more — see email."
+    # The footer is dropped here: the "see all" link does the same job. It points at
+    # the scan, not the email, because Telegram-only users get no email.
+    return "\n".join([header, "", *kept]) + f"\n... and {remaining} more — see all: {more_url}"
 
 
-def availability_telegram(payloads: list[NotificationPayload]) -> str:
+def availability_telegram(payloads: list[NotificationPayload], scan: AlertScan, base_url: str) -> str:
     header = f"🏕 {_sites(len(payloads))} just opened at {_where(group_by_facility(payloads))}"
-    return _telegram_truncate(header, _telegram_blocks(payloads), TELEGRAM_CLOSING)
+    return _telegram_truncate(header, _telegram_blocks(payloads), TELEGRAM_CLOSING,
+                              scan_url(base_url, scan.id, "results"))
 
 
 def cart_count_label(payloads: list[NotificationPayload]) -> str:
@@ -292,14 +319,14 @@ def cart_count_label(payloads: list[NotificationPayload]) -> str:
     return f"{carted} of {_sites(len(payloads))} {verb} in your Recreation.gov cart"
 
 
-def digest_telegram(payloads: list[NotificationPayload]) -> str:
+def digest_telegram(payloads: list[NotificationPayload], scan: AlertScan, base_url: str) -> str:
     carted = sum(1 for p in payloads if p.cart_added)
     header = f"🏕 {cart_count_label(payloads)}"
     footer = (
         "✅ In your Recreation.gov cart — check out within ~15 min"
         if carted else "👉 Open the links and press Add to Cart."
     )
-    return _telegram_truncate(header, _telegram_blocks(payloads), footer)
+    return _telegram_truncate(header, _telegram_blocks(payloads), footer, scan_url(base_url, scan.id, "results"))
 
 
 CARTED_BADGE = "In your cart — check out within ~15 min"
@@ -328,12 +355,11 @@ def digest_email(payloads: list[NotificationPayload], scan: AlertScan, base_url:
     content = heading(esc(title)) + para(
         f"{_found_by_html(scan)} · {link(view_url, 'View scan')}", muted=True, margin="8px 0 0",
     ) + para(esc(CART_NOTE), margin="12px 0 0")
-    for facility, group in groups:
-        content += section_title(_eyebrow(group[0]), facility)
-        content += "".join(
-            _site_card(p, _badge(p), "Open on Recreation.gov →" if p.cart_added else BOOK_BUTTON)
-            for p in group
-        )
+    content += _capped_cards(
+        groups,
+        lambda p: _site_card(p, _badge(p), "Open on Recreation.gov →" if p.cart_added else BOOK_BUTTON),
+        base_url, scan,
+    )
     html_body = page(preheader, content, footer_html(scan, base_url))
 
     text = [title, _found_by_text(scan), "View scan:", view_url, "", CART_NOTE, ""]

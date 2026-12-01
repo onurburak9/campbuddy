@@ -83,13 +83,13 @@ def send_email_digest(to: str, payloads: list[NotificationPayload], settings, sc
     logger.info("Digest email sent to %s (%d sites)", mask_email(to), len(payloads))
 
 
-def send_telegram_digest(chat_id: str, payloads: list[NotificationPayload], settings) -> None:
+def send_telegram_digest(chat_id: str, payloads: list[NotificationPayload], settings, scan: AlertScan) -> None:
     if not payloads:
         return
     if not settings.telegram_bot_token:
         logger.warning("Telegram token not set, skipping digest")
         return
-    _telegram_post(chat_id, digest_telegram(payloads), settings)
+    _telegram_post(chat_id, digest_telegram(payloads, scan, settings.app_base_url), settings)
     logger.info("Digest Telegram sent to %s (%d sites)", chat_id, len(payloads))
 
 
@@ -108,10 +108,10 @@ def _telegram_post(chat_id: str, text: str, settings) -> None:
         raise RuntimeError(f"Telegram API returned {resp.status_code}")
 
 
-def send_telegram_available(chat_id: str, payloads: list[NotificationPayload], settings) -> None:
+def send_telegram_available(chat_id: str, payloads: list[NotificationPayload], settings, scan: AlertScan) -> None:
     if not payloads or not settings.telegram_bot_token:
         return
-    _telegram_post(chat_id, availability_telegram(payloads), settings)
+    _telegram_post(chat_id, availability_telegram(payloads, scan, settings.app_base_url), settings)
 
 
 def notify_available(scan, payloads: list[NotificationPayload], settings) -> None:
@@ -124,7 +124,7 @@ def notify_available(scan, payloads: list[NotificationPayload], settings) -> Non
             logger.error("Available email failed: %s", e)
     if scan.notify_via_telegram and scan.user.telegram_chat_id:
         try:
-            send_telegram_available(scan.user.telegram_chat_id, payloads, settings)
+            send_telegram_available(scan.user.telegram_chat_id, payloads, settings, AlertScan.from_scan(scan))
         except Exception as e:
             logger.error("Available Telegram failed: %s", e)
 
@@ -143,6 +143,6 @@ def notify_cart_results(scan, payloads: list[NotificationPayload], settings, sid
             logger.error("Cart-results email failed: %s", e)
     if scan.notify_via_telegram and scan.user.telegram_chat_id:
         try:
-            send_telegram_digest(scan.user.telegram_chat_id, payloads, settings)
+            send_telegram_digest(scan.user.telegram_chat_id, payloads, settings, AlertScan.from_scan(scan))
         except Exception as e:
             logger.error("Cart-results Telegram failed: %s", e)
