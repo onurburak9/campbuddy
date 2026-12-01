@@ -4,6 +4,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { ApiError } from "../../api/client";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
+import { AuthActions, AuthError, AuthHeading } from "./AuthLayout";
 
 export function ResetPasswordForm() {
   const { resetPassword } = useAuth();
@@ -35,23 +36,26 @@ export function ResetPasswordForm() {
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-[#EEE]">Set a new password</h1>
-        <p className="text-sm text-stone-500 dark:text-[#888]">Choose a new password for your account</p>
+    <form onSubmit={onSubmit}>
+      <AuthHeading eyebrow="almost back" title="Set a new password">
+        At least 8 characters, and you're back at camp.
+      </AuthHeading>
+      <div className="space-y-3">
+        <Input id="password" label="New password" type="password" autoComplete="new-password"
+          value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
+        <Input id="confirm-password" label="Confirm password" type="password" autoComplete="new-password"
+          value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
       </div>
-      <Input id="password" label="New password" type="password" autoComplete="new-password"
-        value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
-      <Input id="confirm-password" label="Confirm password" type="password" autoComplete="new-password"
-        value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={8} required />
       {error && (
-        <p className="text-sm text-[#DC2626]">
-          {error} <Link to="/forgot-password" className="underline">Request a new link</Link>
-        </p>
+        <AuthError>
+          {error} <Link to="/forgot-password" className="font-bold underline">Request a new link</Link>
+        </AuthError>
       )}
-      <Button type="submit" disabled={busy} className="w-full">
-        {busy ? "Resetting…" : "Reset password"}
-      </Button>
+      <AuthActions>
+        <Button type="submit" disabled={busy} className="ml-auto">
+          {busy ? "Saving…" : "Save password"}
+        </Button>
+      </AuthActions>
     </form>
   );
 }

@@ -26,7 +26,7 @@ describe("ResetPasswordForm", () => {
     render(<MemoryRouter><ResetPasswordForm /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText(/^new password/i), "longenough");
     await userEvent.type(screen.getByLabelText(/confirm password/i), "longenough");
-    await userEvent.click(screen.getByRole("button", { name: /reset password/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save password/i }));
     await waitFor(() => expect(navigate).toHaveBeenCalledWith("/"));
     expect(resetPassword).toHaveBeenCalledWith("abc123", "longenough");
   });
@@ -35,7 +35,7 @@ describe("ResetPasswordForm", () => {
     render(<MemoryRouter><ResetPasswordForm /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText(/^new password/i), "longenough");
     await userEvent.type(screen.getByLabelText(/confirm password/i), "different");
-    await userEvent.click(screen.getByRole("button", { name: /reset password/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save password/i }));
     await waitFor(() => expect(screen.getByText(/passwords do not match/i)).toBeInTheDocument());
     expect(resetPassword).not.toHaveBeenCalled();
   });
@@ -45,7 +45,7 @@ describe("ResetPasswordForm", () => {
     render(<MemoryRouter><ResetPasswordForm /></MemoryRouter>);
     await userEvent.type(screen.getByLabelText(/^new password/i), "longenough");
     await userEvent.type(screen.getByLabelText(/confirm password/i), "longenough");
-    await userEvent.click(screen.getByRole("button", { name: /reset password/i }));
+    await userEvent.click(screen.getByRole("button", { name: /save password/i }));
     await waitFor(() => expect(screen.getByText(/invalid or expired reset link/i)).toBeInTheDocument());
     expect(screen.getByText(/request a new link/i)).toBeInTheDocument();
   });

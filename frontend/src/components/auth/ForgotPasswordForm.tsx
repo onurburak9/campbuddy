@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { auth } from "../../api/auth";
 import { Button } from "../ui/Button";
 import { Input } from "../ui/Input";
+import { AuthActions, AuthError, AuthHeading, quietLinkClasses } from "./AuthLayout";
 
 export function ForgotPasswordForm() {
   const [email, setEmail] = useState("");
@@ -26,31 +27,29 @@ export function ForgotPasswordForm() {
 
   if (submitted) {
     return (
-      <div className="w-full max-w-sm space-y-4">
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-[#EEE]">Check your email</h1>
-        <p className="text-sm text-stone-500 dark:text-[#888]">
-          If an account exists for {email}, we've sent a link to reset your password.
-        </p>
-        <Link to="/login" className="text-sm text-forest-600 hover:underline">Back to sign in</Link>
+      <div>
+        <AuthHeading eyebrow="on its way" title="Check your email">
+          If there's an account for {email}, we've sent it a link to set a new password. The link works for 30 minutes.
+        </AuthHeading>
+        <Link to="/login" className={quietLinkClasses}>Back to log in</Link>
       </div>
     );
   }
 
   return (
-    <form onSubmit={onSubmit} className="w-full max-w-sm space-y-4">
-      <div>
-        <h1 className="text-2xl font-bold text-stone-900 dark:text-[#EEE]">Forgot password?</h1>
-        <p className="text-sm text-stone-500 dark:text-[#888]">Enter your email and we'll send you a reset link</p>
-      </div>
+    <form onSubmit={onSubmit}>
+      <AuthHeading eyebrow="it happens" title="Forgot password?">
+        Tell us your email and we'll send a link to set a new one.
+      </AuthHeading>
       <Input id="email" label="Email" type="email" autoComplete="email"
         value={email} onChange={(e) => setEmail(e.target.value)} required />
-      {error && <p className="text-sm text-[#DC2626]">{error}</p>}
-      <Button type="submit" disabled={busy} className="w-full">
-        {busy ? "Sending…" : "Send reset link"}
-      </Button>
-      <p className="text-sm text-stone-500 dark:text-[#888]">
-        <Link to="/login" className="text-forest-600 hover:underline">Back to sign in</Link>
-      </p>
+      {error && <AuthError>{error}</AuthError>}
+      <AuthActions>
+        <Link to="/login" className={quietLinkClasses}>Back to log in</Link>
+        <Button type="submit" disabled={busy}>
+          {busy ? "Sending…" : "Send link"}
+        </Button>
+      </AuthActions>
     </form>
   );
 }

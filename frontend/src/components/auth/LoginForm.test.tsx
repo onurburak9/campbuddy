@@ -35,7 +35,7 @@ function renderLogin(state?: unknown, search = "") {
 async function signIn() {
   await userEvent.type(screen.getByLabelText(/email/i), "a@b.c");
   await userEvent.type(screen.getByLabelText(/password/i), "pw");
-  await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+  await userEvent.click(screen.getByRole("button", { name: /log in/i }));
 }
 
 describe("LoginForm", () => {
@@ -91,7 +91,7 @@ describe("LoginForm", () => {
     renderLogin();
     await userEvent.type(screen.getByLabelText(/email/i), "a@b.c");
     await userEvent.type(screen.getByLabelText(/password/i), "bad");
-    await userEvent.click(screen.getByRole("button", { name: /sign in/i }));
+    await userEvent.click(screen.getByRole("button", { name: /log in/i }));
     await waitFor(() =>
       expect(screen.getByText(/invalid email or password/i)).toBeInTheDocument()
     );

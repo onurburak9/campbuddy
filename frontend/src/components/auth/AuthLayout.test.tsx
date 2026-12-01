@@ -9,7 +9,7 @@ import { mockDevice } from "../../test/device";
 vi.mock("../landing/scene/CampsiteScene", () => ({ default: () => <div data-testid="campsite-scene" /> }));
 
 const AUTH_PAGES: [string, RegExp][] = [
-  ["/login", /Welcome back/],
+  ["/login", /Log in/],
   ["/register", /Create an account/],
   ["/forgot-password", /Forgot password/],
   ["/reset-password?token=abc", /Set a new password/],
@@ -52,5 +52,14 @@ describe("auth pages, day and night", () => {
     await userEvent.click(toggle.getByRole("button", { name: "Day" }));
     expect(document.documentElement.dataset.mode).toBe("day");
     expect(localStorage.getItem(MODE_KEY)).toBe("day");
+  });
+});
+
+describe("auth pages, buttons", () => {
+  it.each(AUTH_PAGES)("%s has one orange button", async (path, title) => {
+    mockSession(false);
+    const { container } = renderPublicPage(path);
+    await screen.findByRole("heading", { level: 1, name: title });
+    expect(container.querySelectorAll(".bg-accent")).toHaveLength(1);
   });
 });
