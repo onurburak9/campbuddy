@@ -314,7 +314,8 @@ well); this error is what Recreation.gov does with a low score.
 |------------|--------|
 | Source IP / datacenter reputation | **Ruled out** (#78) — a real Chrome tunnelled through the droplet's own IP gets 200 |
 | Browser identity (UA, client hints) | **Ruled out** (#79) — `--as-macos` still gets 400 |
-| Bundled Chromium (SwiftShader under Xvfb) vs. real Google Chrome, and Playwright's automation tells | **Untested in prod** — the sidecar now runs patchright + Google Chrome by default; run a submit diagnosis on the droplet, `--channel chromium` for the old build |
+| Bundled Chromium vs. real Google Chrome, and Playwright's automation tells | **Ruled out** (#105) — scan 26 (Dec 1) ran patchright + Chrome 158 and still got 400, with `verification_notice=true captcha_widget=rendered` |
+| Host environment: no GPU (SwiftShader WebGL), 1 vCPU (`hardwareConcurrency=1`), Xvfb display | **Untested, leading** — the only remaining difference from the passing real Chrome (#78), which ran on a laptop with a GPU. Test: patchright + Chrome on a machine with a GPU, tunnelled through the droplet |
 | Fresh, unrecognised device on every run | **Untested, weaker** — `--profile` (the passing real Chrome also had a fresh profile) |
 
 Update this table when a hypothesis is tested, and remove the section once
