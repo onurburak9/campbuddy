@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useMatch, useNavigate } from "react-router-dom";
 import { useScan } from "../../hooks/useScans";
 import { useAuth } from "../../contexts/AuthContext";
@@ -27,6 +28,9 @@ export function ScanDetailPanel({ scanId, onDeleted }: { scanId: number; onDelet
   const activeTab = parseScanTab(useMatch(SCAN_PATH_PATTERN)?.params.tab);
   // Replace, not push: back from a scan returns to the list, not through every tab clicked.
   const setActiveTab = (tab: ScanTab) => navigate(scanPath(scanId, tab), { replace: true });
+  // The Settings tab shows a summary until someone edits; the header's Edit goes straight to the form.
+  const [editing, setEditing] = useState(false);
+  useEffect(() => setEditing(false), [scanId]);
 
   if (error && !scan)
     return <ScanNotFound message={error instanceof ApiError && error.status === 404 ? "Scan not found" : "Couldn't load this scan"} />;
@@ -40,7 +44,7 @@ export function ScanDetailPanel({ scanId, onDeleted }: { scanId: number; onDelet
   return (
     <section className="flex flex-1 flex-col overflow-hidden">
       <div className="space-y-[18px] px-4 pt-5 md:px-7 md:pt-[22px]">
-        <ScanDetailHeader scan={scan} tab={activeTab} onDeleted={onDeleted} onEdit={() => setActiveTab("settings")} />
+        <ScanDetailHeader scan={scan} tab={activeTab} onDeleted={onDeleted} onEdit={() => { setEditing(true); setActiveTab("settings"); }} />
         <div className="overflow-x-auto">
           <Tabs label="Scan sections" tabs={TABS} active={activeTab} onChange={(id) => setActiveTab(id as ScanTab)} />
         </div>
@@ -49,7 +53,7 @@ export function ScanDetailPanel({ scanId, onDeleted }: { scanId: number; onDelet
         {activeTab === "overview" && <OverviewTab scan={scan} showCart={showCart} />}
         {activeTab === "results" && <ResultsTab scanId={scan.id} showCart={showCart} />}
         {activeTab === "runs" && <RunHistoryTab scanId={scan.id} />}
-        {activeTab === "settings" && <SettingsTab scan={scan} />}
+        {activeTab === "settings" && <SettingsTab scan={scan} editing={editing} onEditingChange={setEditing} />}
       </div>
     </section>
   );

@@ -117,8 +117,9 @@ describe("ScanDetailPanel", () => {
     // Wait for scan 4 header to appear
     await waitFor(() => expect(screen.getByText("Sequioa")).toBeInTheDocument());
 
-    // Click the Settings tab
-    await userEvent.click(screen.getByRole("tab", { name: /settings/i }));
+    // The header's Edit opens the Settings tab's form
+    await userEvent.click(screen.getByRole("button", { name: "Edit" }));
+    expect(screen.getByRole("tab", { name: /settings/i })).toHaveAttribute("aria-selected", "true");
 
     // The Settings form should show "Sequioa" in the name input
     await waitFor(() =>
@@ -145,6 +146,9 @@ describe("ScanDetailPanel", () => {
 
     // Wait for scan 5 header
     await waitFor(() => expect(screen.getByText("Jul Trip")).toBeInTheDocument());
+
+    // A new scan starts on the summary; open its form.
+    await userEvent.click(await screen.findByRole("button", { name: "Edit" }));
 
     // The Settings tab should now show "Jul Trip" — NOT "Sequioa"
     await waitFor(() =>

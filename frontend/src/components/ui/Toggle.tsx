@@ -1,20 +1,25 @@
+import { useId, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 interface Props {
   checked: boolean;
   onChange: (next: boolean) => void;
   label?: string;
+  /** A short line under a bold label, e.g. where an alert goes. Not part of the switch's name. */
+  description?: ReactNode;
   disabled?: boolean;
 }
 
 /** An on/off switch. On is good green; off is a quiet track. */
-export function Toggle({ checked, onChange, label, disabled }: Props) {
-  return (
+export function Toggle({ checked, onChange, label, description, disabled }: Props) {
+  const descId = useId();
+  const row = (
     <label className={cn("flex items-center gap-3", disabled ? "opacity-50" : "cursor-pointer")}>
       <button
         type="button"
         role="switch"
         aria-checked={checked}
+        aria-describedby={description ? descId : undefined}
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={cn(
@@ -31,7 +36,16 @@ export function Toggle({ checked, onChange, label, disabled }: Props) {
           )}
         />
       </button>
-      {label && <span className="text-sm text-ink">{label}</span>}
+      {label && <span className={cn("text-ink", description ? "text-[15px] font-bold" : "text-sm")}>{label}</span>}
     </label>
+  );
+  if (!description) return row;
+  return (
+    <div>
+      {row}
+      <p id={descId} className="ml-[50px] text-[12.5px] leading-snug text-soft">
+        {description}
+      </p>
+    </div>
   );
 }

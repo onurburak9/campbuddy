@@ -47,6 +47,8 @@ export function useUpdateScan() {
     mutationFn: ({ id, payload }: { id: number; payload: ScanUpdatePayload }) =>
       scans.update(id, payload),
     onSuccess: (scan) => {
+      // The saved scan right away, so a form opened next starts from it.
+      qc.setQueryData(queryKeys.scan(scan.id), scan);
       qc.invalidateQueries({ queryKey: queryKeys.scans });
       qc.invalidateQueries({ queryKey: queryKeys.scan(scan.id) });
     },
