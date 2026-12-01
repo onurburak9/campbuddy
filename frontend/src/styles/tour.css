@@ -101,8 +101,6 @@
   outline-offset: 2px;
 }
 .driver-popover .cb-tour-skip {
-  /* Last in the DOM, so the card opens with focus on Next; shown first. */
-  order: -1;
   border: 0;
   background: none;
   color: var(--soft);

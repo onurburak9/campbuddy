@@ -42,9 +42,11 @@ export function decoratePopover(popover: PopoverDOM, current: number, total: num
   skipButton.className = "driver-popover-footer-btn cb-tour-skip";
   skipButton.textContent = "Skip";
   skipButton.addEventListener("click", skip);
-  // Last in the DOM so the card opens with focus on Next (driver.js focuses the
-  // first button); CSS shows it first.
-  popover.footerButtons.appendChild(skipButton);
+  popover.footerButtons.insertBefore(skipButton, popover.footerButtons.firstChild);
+  // driver.js focuses the card's first button right after this hook returns,
+  // which would be Skip. Open on Next instead, so Enter moves on; Tab order
+  // still reads Skip, Back, Next, as the card does.
+  queueMicrotask(() => popover.nextButton.focus());
 }
 
 function runTour(seenKey: string, steps: DriveStep[]): () => void {

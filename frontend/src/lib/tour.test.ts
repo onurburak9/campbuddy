@@ -129,9 +129,12 @@ describe("tour card", () => {
     const footerButtons = document.createElement("span");
     const progress = document.createElement("span");
     progress.textContent = "2 of 4";
-    footerButtons.appendChild(document.createElement("button"));
+    const nextButton = document.createElement("button");
+    nextButton.textContent = "Next";
+    footerButtons.appendChild(nextButton);
     wrapper.append(title, footerButtons);
-    return { wrapper, title, footerButtons, progress } as unknown as PopoverDOM;
+    document.body.appendChild(wrapper);
+    return { wrapper, title, footerButtons, progress, nextButton } as unknown as PopoverDOM;
   }
 
   it("shows a pip per step with the current one lit, and the count beside them", () => {
@@ -145,14 +148,23 @@ describe("tour card", () => {
     expect(head).toHaveTextContent("2 of 4");
   });
 
-  it("adds a Skip button that ends the tour, after Next so focus starts on Next", () => {
+  it("adds a Skip button first in the footer that ends the tour", () => {
     const popover = fakePopover();
     const skip = vi.fn();
     decoratePopover(popover, 0, 3, skip);
-    const last = popover.footerButtons.lastElementChild as HTMLButtonElement;
-    expect(last).toHaveTextContent("Skip");
-    last.click();
+    const first = popover.footerButtons.firstElementChild as HTMLButtonElement;
+    expect(first).toHaveTextContent("Skip");
+    first.click();
     expect(skip).toHaveBeenCalledOnce();
+  });
+
+  it("opens on Next, after driver.js focuses the first button", async () => {
+    const popover = fakePopover();
+    decoratePopover(popover, 0, 3, vi.fn());
+    // What driver.js does right after the hook returns.
+    (popover.footerButtons.firstElementChild as HTMLButtonElement).focus();
+    await Promise.resolve();
+    expect(document.activeElement).toBe(popover.nextButton);
   });
 
   it("uses the house wording: Back, Next, '2 of 4', and no corner ×", () => {
