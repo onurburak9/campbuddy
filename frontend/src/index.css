@@ -11,11 +11,9 @@
  * one site-wide mode exists (#112), the app's existing `dark` class on <html>
  * selects the night set.
  *
- * Contrast (WCAG 2.1, checked by src/styles/tokens.test.ts):
- *   --ink, --soft and the status colors are text: at least 4.5:1 on --bg,
- *   --surface, --raised and --sky. --faint is NOT text-safe; use it only for
- *   decoration and disabled things. --control (field borders, switch tracks)
- *   and --focus (the keyboard focus ring) are at least 3:1 against every surface.
+ * Values come from the app mockups (docs/design/app-mockups.html), which
+ * extend the landing page's tokens. Where the two differ (--soft), the
+ * landing's value wins so the shipped landing page doesn't change.
  */
 @layer base {
   :root,
@@ -31,7 +29,6 @@
     --raised: #f6fafd;
     --line: rgba(19, 48, 31, 0.1);
     --line-strong: rgba(19, 48, 31, 0.18);
-    --control: rgba(19, 48, 31, 0.54);
     /* Frosted chips and the selected segment */
     --chip: rgba(255, 255, 255, 0.6);
     --chipline: rgba(19, 48, 31, 0.12);
@@ -42,11 +39,11 @@
     --accent: #c7522a;
     --on-accent: #ffffff;
     --accent-glow: rgba(199, 82, 42, 0.28);
-    --focus: #c7522a;
+    --focus: #e0855f;
     /* Status */
     --good: #2e6f40;
     --good-bg: #eaf3ec;
-    --info: #2a70a3;
+    --info: #2f7db5;
     --info-bg: #e3f0fa;
     --warn: #a84323;
     --warn-bg: #fbede7;
@@ -56,6 +53,9 @@
     --rail-ink: rgba(250, 249, 246, 0.72);
     --rail-on: rgba(250, 249, 246, 0.14);
     --rail-mark: #e0855f;
+    /* Scan list */
+    --listbg: #ffffff;
+    --listitem: #eef5fa;
   }
 
   :root.dark,
@@ -69,13 +69,11 @@
     --raised: #1a2342;
     --line: rgba(240, 239, 237, 0.1);
     --line-strong: rgba(240, 239, 237, 0.18);
-    --control: rgba(240, 239, 237, 0.38);
     --chip: rgba(11, 16, 36, 0.55);
     --chipline: rgba(240, 239, 237, 0.18);
     --on-bg: #f0efed;
     --on-fg: #0b1024;
     --dot: #e0855f;
-    --focus: #e0855f;
     --good: #74ac86;
     --good-bg: rgba(116, 172, 134, 0.14);
     --info: #7db9e8;
@@ -86,6 +84,8 @@
     --rail: #060a18;
     --rail-ink: rgba(240, 239, 237, 0.66);
     --rail-on: rgba(240, 239, 237, 0.12);
+    --listbg: #111933;
+    --listitem: #1a2342;
   }
 
   body {

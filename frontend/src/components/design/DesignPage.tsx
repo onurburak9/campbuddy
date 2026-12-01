@@ -131,7 +131,6 @@ export function DesignPage() {
             <Rule kind="do">use mono only for what CampBuddy is doing: times, ids, run logs.</Rule>
             <Rule kind="dont">use emoji, exclamation marks, or stats as decoration.</Rule>
             <Rule kind="dont">show cart or hold states to regular users (rule 2: we find it, you book it).</Rule>
-            <Rule kind="dont">use --faint for words. It is for decoration and disabled things only.</Rule>
           </ul>
         </Section>
       </main>

@@ -13,8 +13,8 @@ export type ButtonSize = "sm" | "md";
 
 const variants: Record<ButtonVariant, string> = {
   primary: "bg-accent text-on-accent shadow-accent hover:brightness-95",
-  chip: "border-[1.5px] border-chipline bg-chip text-ink backdrop-blur-[6px] hover:border-control",
-  secondary: "border-[1.5px] border-chipline bg-chip text-ink backdrop-blur-[6px] hover:border-control",
+  chip: "border-[1.5px] border-chipline bg-chip text-ink backdrop-blur-[6px] hover:border-line-strong",
+  secondary: "border-[1.5px] border-chipline bg-chip text-ink backdrop-blur-[6px] hover:border-line-strong",
   ghost: "bg-transparent text-soft hover:bg-muted-bg hover:text-ink",
   danger: "border-[1.5px] border-current bg-transparent text-warn hover:bg-warn-bg",
 };

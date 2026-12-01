@@ -22,16 +22,16 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       { name: "--surface", use: "panels and rows" },
       { name: "--raised", use: "fields and hover" },
       { name: "--line", use: "hairlines between rows", on: "--surface" },
-      { name: "--control", use: "field borders, switch tracks", on: "--surface" },
+      { name: "--line-strong", use: "field borders, switch tracks", on: "--surface" },
     ],
   },
   {
     title: "Text",
-    note: "--faint is for decoration only. It is too light for words.",
+    note: "--faint is for quiet system details, like when a site was first seen.",
     tokens: [
       { name: "--ink", use: "headings and body" },
       { name: "--soft", use: "secondary text" },
-      { name: "--faint", use: "decoration, disabled" },
+      { name: "--faint", use: "quiet details" },
     ],
   },
   {
@@ -62,6 +62,14 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       { name: "--rail-ink", use: "menu icons", on: "--rail" },
       { name: "--rail-on", use: "open item", on: "--rail" },
       { name: "--rail-mark", use: "open item marker", on: "--rail" },
+    ],
+  },
+  {
+    title: "Scan list",
+    note: "A white or dark list beside the menu bar, with the open scan marked.",
+    tokens: [
+      { name: "--listbg", use: "scan list" },
+      { name: "--listitem", use: "open scan" },
     ],
   },
 ];

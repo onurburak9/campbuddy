@@ -25,7 +25,7 @@ describe("Input field", () => {
     render(<Input label="Email" defaultValue="camper@example.com" />);
     const input = screen.getByLabelText("Email");
     expect(input).toHaveValue("camper@example.com");
-    expect(input).toHaveClass("bg-raised", "border-control", "text-ink");
+    expect(input).toHaveClass("bg-raised", "border-line-strong", "text-ink");
     expect(input).not.toHaveAttribute("aria-invalid");
   });
 

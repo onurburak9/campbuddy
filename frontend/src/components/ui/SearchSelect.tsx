@@ -144,7 +144,7 @@ export function SearchSelect<T extends Item>({
                     <button
                       key={item.id}
                       type="button"
-                      className="rounded-full border-[1.5px] border-chipline bg-chip px-2.5 py-1 text-sm text-ink hover:border-control"
+                      className="rounded-full border-[1.5px] border-chipline bg-chip px-2.5 py-1 text-sm text-ink hover:border-line-strong"
                       onClick={() => select(item)}
                     >
                       {item.name}

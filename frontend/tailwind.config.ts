@@ -29,7 +29,6 @@ export default {
         raised: "var(--raised)",
         line: "var(--line)",
         "line-strong": "var(--line-strong)",
-        control: "var(--control)",
         chip: "var(--chip)",
         chipline: "var(--chipline)",
         "on-bg": "var(--on-bg)",
@@ -48,6 +47,8 @@ export default {
         "rail-ink": "var(--rail-ink)",
         "rail-on": "var(--rail-on)",
         "rail-mark": "var(--rail-mark)",
+        listbg: "var(--listbg)",
+        listitem: "var(--listitem)",
       },
       boxShadow: {
         accent: "0 6px 16px var(--accent-glow)",

@@ -14,7 +14,7 @@ describe("Select", () => {
     render(<Select label="Nights" value="2" onChange={vi.fn()} options={options} />);
     const select = screen.getByRole("combobox", { name: "Nights" });
     expect(select).toHaveValue("2");
-    expect(select).toHaveClass("rounded-xl", "bg-raised", "border-control");
+    expect(select).toHaveClass("rounded-xl", "bg-raised", "border-line-strong");
   });
 
   it("calls onChange with the picked value and keeps disabled options unpickable", async () => {

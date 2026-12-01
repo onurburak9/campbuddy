@@ -15,9 +15,6 @@ describe("ui primitives", () => {
     expect(src).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
   });
 
-  it.each(Object.entries(sources))("%s never uses --faint for text", (_file, src) => {
-    expect(src).not.toMatch(/\btext-faint\b/);
-  });
 
   it.each(["./Button.tsx", "./Tabs.tsx", "./Toggle.tsx", "./Segmented.tsx"])("%s is pill-shaped", (file) => {
     expect(sources[file]).toContain("rounded-full");
