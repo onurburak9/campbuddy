@@ -9,6 +9,8 @@ export interface User {
   scans_used: number;
   has_telegram: boolean;
   is_admin: boolean;
+  /** Both a Recreation.gov email and password are stored — required for auto-hold. */
+  has_recgov_credentials: boolean;
 }
 
 export interface ScanStats {
@@ -57,6 +59,8 @@ export interface Scan {
   notify_via_email: boolean;
   notify_via_telegram: boolean;
   notify_on_new_only: boolean;
+  /** Auto-hold: add matching sites to the user's Recreation.gov cart. Admin-only for now. */
+  auto_book: boolean;
   created_at: string;
 }
 
@@ -108,6 +112,7 @@ export interface ScanCreatePayload {
   notify_via_email: boolean;
   notify_via_telegram: boolean;
   notify_on_new_only: boolean;
+  auto_book?: boolean;
 }
 
 export type ScanUpdatePayload = Partial<Omit<ScanCreatePayload, "provider">>;

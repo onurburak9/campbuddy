@@ -18,6 +18,20 @@ describe("useScanFormState", () => {
     expect(payload.nights).toBe(2);
   });
 
+  it("defaults auto_book to false in the create payload", () => {
+    const { result } = renderHook(() => useScanFormState());
+    expect(result.current.toScanCreatePayload().auto_book).toBe(false);
+  });
+
+  it("pre-fills autoBook from an existing scan and sends auto_book on update only when changed", () => {
+    const scan = { auto_book: true } as unknown as Scan;
+    const { result } = renderHook(() => useScanFormState(scan));
+    expect(result.current.state.autoBook).toBe(true);
+    expect(result.current.toScanUpdatePayload()).not.toHaveProperty("auto_book");
+    act(() => result.current.set("autoBook", false));
+    expect(result.current.toScanUpdatePayload().auto_book).toBe(false);
+  });
+
   it("omits empty id fields as null", () => {
     const { result } = renderHook(() => useScanFormState());
     const payload = result.current.toScanCreatePayload();

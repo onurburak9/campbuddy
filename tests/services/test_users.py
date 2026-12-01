@@ -72,6 +72,7 @@ def test_get_user_by_email_excludes_soft_deleted(db):
 
 def test_clearing_recgov_email_disables_autobook(db):
     u = make_user(db)
+    u.is_admin = True  # auto-hold is admin-only
     u.recreationgov_email = "rg@e.com"
     u.recreationgov_password = "enc"
     db.flush()
@@ -86,6 +87,7 @@ def test_clearing_recgov_email_disables_autobook(db):
 
 def test_clearing_recgov_password_disables_autobook(db):
     u = make_user(db)
+    u.is_admin = True  # auto-hold is admin-only
     u.recreationgov_email = "rg@e.com"
     u.recreationgov_password = encrypt_password("s3cr3t", ENCRYPTION_KEY)
     db.flush()

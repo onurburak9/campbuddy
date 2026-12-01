@@ -14,6 +14,9 @@ export function useUpdateProfile() {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.me });
       qc.invalidateQueries({ queryKey: queryKeys.profile });
+      // Clearing the Recreation.gov login turns auto_book off on every scan
+      // server-side, so cached scans would otherwise show a stale toggle.
+      qc.invalidateQueries({ queryKey: queryKeys.scans });
     },
   });
 }

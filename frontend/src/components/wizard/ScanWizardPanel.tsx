@@ -102,7 +102,15 @@ export function ScanWizardPanel({ onClose, onCreated }: {
         <div className="max-w-xl flex-1">
           {step === 0 && <ProviderSitesFields state={form.state} set={form.set} />}
           {step === 1 && <DatesFiltersFields state={form.state} set={form.set} />}
-          {step === 2 && <NotificationsFields state={form.state} set={form.set} telegramAvailable={!!user?.has_telegram} />}
+          {step === 2 && (
+            <NotificationsFields
+              state={form.state}
+              set={form.set}
+              telegramAvailable={!!user?.has_telegram}
+              isAdmin={!!user?.is_admin}
+              hasRecgovCredentials={!!user?.has_recgov_credentials}
+            />
+          )}
           {step === 2 && atLimit && (
             <p className="mt-4 text-sm text-[#DC2626]">
               You've reached your scan limit ({user?.scans_used} / {user?.scan_limit}). Delete an existing scan to create a new one.

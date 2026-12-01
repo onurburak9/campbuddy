@@ -200,26 +200,78 @@ def test_resume_completed_scan_raises_invalid_state(db):
         resume_scan(db, scan.id, u.id)
 
 
+def _make_admin(db, email="admin@e.com", creds=True):
+    u = make_user(db, email)
+    u.is_admin = True
+    if creds:
+        u.recreationgov_email = "rg@e.com"
+        u.recreationgov_password = "enc"
+    db.flush()
+    return u
+
+
 def test_create_scan_autobook_without_creds_rejected(db):
-    u = make_user(db)  # no rec.gov creds
+    u = _make_admin(db, creds=False)
     with pytest.raises(ValidationFailed):
         scans_svc.create_scan(db, u.id, {"search_windows": WINDOWS, "auto_book": True})
 
 
 def test_create_scan_autobook_with_creds_ok(db):
-    u = make_user(db)
-    u.recreationgov_email = "rg@e.com"
-    u.recreationgov_password = "enc"
-    db.flush()
+    u = _make_admin(db)
     scan = scans_svc.create_scan(db, u.id, {"search_windows": WINDOWS, "auto_book": True})
     assert scan.auto_book is True
 
 
-def test_update_scan_enable_autobook_without_creds_rejected(db):
+def test_create_scan_autobook_forbidden_for_non_admin(db):
     u = make_user(db)
+    u.recreationgov_email = "rg@e.com"
+    u.recreationgov_password = "enc"
+    db.flush()
+    with pytest.raises(Forbidden):
+        scans_svc.create_scan(db, u.id, {"search_windows": WINDOWS, "auto_book": True})
+
+
+def test_create_scan_autobook_forbidden_checked_before_creds(db):
+    u = make_user(db)  # non-admin, no creds: the admin gate wins
+    with pytest.raises(Forbidden):
+        scans_svc.create_scan(db, u.id, {"search_windows": WINDOWS, "auto_book": True})
+
+
+def test_update_scan_enable_autobook_without_creds_rejected(db):
+    u = _make_admin(db, creds=False)
     scan = scans_svc.create_scan(db, u.id, {"search_windows": WINDOWS})
     with pytest.raises(ValidationFailed):
         scans_svc.update_scan(db, scan.id, u.id, {"auto_book": True})
+
+
+def test_update_scan_enable_autobook_forbidden_for_non_admin(db):
+    u = make_user(db)
+    u.recreationgov_email = "rg@e.com"
+    u.recreationgov_password = "enc"
+    db.flush()
+    scan = scans_svc.create_scan(db, u.id, {"search_windows": WINDOWS})
+    with pytest.raises(Forbidden):
+        scans_svc.update_scan(db, scan.id, u.id, {"auto_book": True})
+
+
+def test_update_scan_enable_autobook_ok_for_admin(db):
+    u = _make_admin(db)
+    scan = scans_svc.create_scan(db, u.id, {"search_windows": WINDOWS})
+    scans_svc.update_scan(db, scan.id, u.id, {"auto_book": True})
+    assert scan.auto_book is True
+
+
+def test_update_scan_non_admin_can_keep_or_disable_existing_autobook(db):
+    # e.g. an admin who was later demoted: editing must not 403 just because
+    # the form echoes auto_book=true back, and turning it off must work.
+    u = _make_admin(db)
+    scan = scans_svc.create_scan(db, u.id, {"search_windows": WINDOWS, "auto_book": True})
+    u.is_admin = False
+    db.flush()
+    scans_svc.update_scan(db, scan.id, u.id, {"name": "renamed", "auto_book": True})
+    assert scan.name == "renamed" and scan.auto_book is True
+    scans_svc.update_scan(db, scan.id, u.id, {"auto_book": False})
+    assert scan.auto_book is False
 
 
 def test_create_scan_rejects_nights_longer_than_window(db):

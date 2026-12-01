@@ -320,13 +320,51 @@ def test_run_results_404_for_unknown_run(auth_client, scan_with_results):
     assert r.status_code == 404
 
 
-def test_create_scan_autobook_without_creds_returns_422(auth_client):
-    client, _ = auth_client
+def _give_recgov_creds(user_id):
+    with get_db(api_db.get_factory()) as db:
+        user = db.query(User).filter(User.id == user_id).first()
+        user.recreationgov_email = "rg@example.com"
+        user.recreationgov_password = "enc"
+
+
+def test_create_scan_autobook_without_creds_returns_422(admin_client):
+    client, _ = admin_client
     resp = client.post("/api/v1/scans", json={
         "search_windows": WINDOWS,
         "auto_book": True,
     })
     assert resp.status_code == 422
+
+
+def test_create_scan_autobook_admin_with_creds_returns_201(admin_client):
+    client, info = admin_client
+    _give_recgov_creds(info["id"])
+    resp = client.post("/api/v1/scans", json={"search_windows": WINDOWS, "auto_book": True})
+    assert resp.status_code == 201
+    assert resp.json()["auto_book"] is True
+
+
+def test_create_scan_autobook_non_admin_returns_403(auth_client):
+    client, info = auth_client
+    _give_recgov_creds(info["id"])
+    resp = client.post("/api/v1/scans", json={"search_windows": WINDOWS, "auto_book": True})
+    assert resp.status_code == 403
+
+
+def test_update_scan_enable_autobook_non_admin_returns_403(auth_client):
+    client, info = auth_client
+    _give_recgov_creds(info["id"])
+    scan_id = _make_scan(info["id"])
+    resp = client.patch(f"/api/v1/scans/{scan_id}", json={"auto_book": True})
+    assert resp.status_code == 403
+
+
+def test_update_scan_non_admin_sending_auto_book_false_returns_200(auth_client):
+    client, info = auth_client
+    scan_id = _make_scan(info["id"])
+    resp = client.patch(f"/api/v1/scans/{scan_id}", json={"name": "x", "auto_book": False})
+    assert resp.status_code == 200
+    assert resp.json()["auto_book"] is False
 
 
 def test_create_scan_rejects_nights_longer_than_window(auth_client):

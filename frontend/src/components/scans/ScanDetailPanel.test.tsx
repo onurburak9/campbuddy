@@ -18,7 +18,7 @@ const scan4: Scan = {
   polling_interval: 600, rec_area_ids: [2931], campground_ids: null, campsite_ids: null,
   search_windows: [{ start_date: "2026-07-01", end_date: "2026-07-03", expired: false }], nights: 2,
   days_of_week: null, weekends_only: false, equipment_types: null, notify_via_email: true,
-  notify_via_telegram: false, notify_on_new_only: true, created_at: "2026-06-01T00:00:00Z",
+  notify_via_telegram: false, notify_on_new_only: true, auto_book: false, created_at: "2026-06-01T00:00:00Z",
 };
 
 const scan5: Scan = {
@@ -26,7 +26,7 @@ const scan5: Scan = {
   polling_interval: 600, rec_area_ids: null, campground_ids: [111], campsite_ids: null,
   search_windows: [{ start_date: "2026-07-10", end_date: "2026-07-12", expired: false }], nights: 2,
   days_of_week: null, weekends_only: false, equipment_types: null, notify_via_email: true,
-  notify_via_telegram: false, notify_on_new_only: true, created_at: "2026-06-01T00:00:00Z",
+  notify_via_telegram: false, notify_on_new_only: true, auto_book: false, created_at: "2026-06-01T00:00:00Z",
 };
 
 const emptyStats = { sites_found: 0, in_cart: 0, total_runs: 0, success_rate: 0, hit_rate: 0 };

@@ -3,6 +3,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { NotificationsFields, ProviderSitesFields } from "./ScanForm";
 import { PROVIDERS } from "../../types";
 import type { ScanFormState } from "./useScanFormState";
@@ -38,7 +39,7 @@ function makeState(pollingInterval: number): ScanFormState {
     pollingInterval,
     notifyEmail: true,
     notifyTelegram: false,
-    notifyNewOnly: true,
+    notifyNewOnly: true, autoBook: false,
   };
 }
 
@@ -109,5 +110,59 @@ describe("ProviderSitesFields — provider selection", () => {
       const option = screen.getByRole("option", { name: provider }) as HTMLOptionElement;
       expect(option.disabled).toBe(provider !== "RecreationDotGov");
     }
+  });
+});
+
+describe("NotificationsFields — auto-hold toggle", () => {
+  it("is hidden from non-admins", () => {
+    render(
+      <NotificationsFields state={makeState(300)} set={noop as any} telegramAvailable={true}
+        isAdmin={false} hasRecgovCredentials={true} />,
+    );
+    expect(screen.queryByRole("switch", { name: /auto-hold in cart/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /what is auto-hold/i })).not.toBeInTheDocument();
+  });
+
+  it("is hidden when isAdmin is omitted", () => {
+    render(<NotificationsFields state={makeState(300)} set={noop as any} telegramAvailable={true} />);
+    expect(screen.queryByRole("switch", { name: /auto-hold in cart/i })).not.toBeInTheDocument();
+  });
+
+  it("shows an enabled toggle to admins with a saved Recreation.gov login and sets autoBook", async () => {
+    const set = vi.fn();
+    render(
+      <NotificationsFields state={makeState(300)} set={set} telegramAvailable={true}
+        isAdmin={true} hasRecgovCredentials={true} />,
+    );
+    const toggle = screen.getByRole("switch", { name: /auto-hold in cart/i });
+    expect(toggle).toBeEnabled();
+    expect(screen.queryByRole("link", { name: /settings/i })).not.toBeInTheDocument();
+    await userEvent.click(toggle);
+    expect(set).toHaveBeenCalledWith("autoBook", true);
+  });
+
+  it("reveals the explanation from the info button, including the from-now-on caveat", async () => {
+    render(
+      <NotificationsFields state={makeState(300)} set={noop as any} telegramAvailable={true}
+        isAdmin={true} hasRecgovCredentials={true} />,
+    );
+    const info = screen.getByRole("button", { name: /what is auto-hold/i });
+    expect(info).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText(/holds it for 15 minutes/i)).not.toBeInTheDocument();
+    await userEvent.click(info);
+    expect(info).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText(/holds it for 15 minutes/i)).toBeInTheDocument();
+    expect(screen.getByText(/applies to sites found from now on/i)).toBeInTheDocument();
+  });
+
+  it("disables the toggle and links to Settings when no Recreation.gov login is saved", () => {
+    render(
+      <MemoryRouter>
+        <NotificationsFields state={makeState(300)} set={noop as any} telegramAvailable={true}
+          isAdmin={true} hasRecgovCredentials={false} />
+      </MemoryRouter>,
+    );
+    expect(screen.getByRole("switch", { name: /auto-hold in cart/i })).toBeDisabled();
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
   });
 });

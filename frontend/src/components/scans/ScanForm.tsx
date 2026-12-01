@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { useEffect, useId, useState } from "react";
+import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Input } from "../ui/Input";
 import { Select } from "../ui/Select";
@@ -142,10 +143,15 @@ export function NotificationsFields({
   state,
   set,
   telegramAvailable,
+  isAdmin = false,
+  hasRecgovCredentials = false,
 }: {
   state: ScanFormState;
   set: Setter;
   telegramAvailable: boolean;
+  /** Auto-hold is admin-only while Recreation.gov sign-in is unreliable in production. */
+  isAdmin?: boolean;
+  hasRecgovCredentials?: boolean;
 }) {
   const currentVal = String(state.pollingInterval);
   const pollingOptions = POLLING_OPTIONS.some((o) => o.value === currentVal)
@@ -170,6 +176,69 @@ export function NotificationsFields({
       />
       <Toggle label="Notify on new sites only" checked={state.notifyNewOnly}
         onChange={(v) => set("notifyNewOnly", v)} />
+      {isAdmin && (
+        <AutoHoldField
+          checked={state.autoBook}
+          onChange={(v) => set("autoBook", v)}
+          hasRecgovCredentials={hasRecgovCredentials}
+        />
+      )}
+    </div>
+  );
+}
+
+function AutoHoldField({
+  checked,
+  onChange,
+  hasRecgovCredentials,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  hasRecgovCredentials: boolean;
+}) {
+  const [infoOpen, setInfoOpen] = useState(false);
+  const infoId = useId();
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2">
+        <Toggle
+          label="Auto-hold in cart"
+          checked={checked}
+          disabled={!hasRecgovCredentials}
+          onChange={onChange}
+        />
+        <button
+          type="button"
+          aria-label="What is auto-hold?"
+          aria-expanded={infoOpen}
+          aria-controls={infoId}
+          onClick={() => setInfoOpen((o) => !o)}
+          className={
+            "flex h-5 w-5 items-center justify-center rounded-full border border-sand-200 text-xs text-stone-500 " +
+            "hover:bg-sand-100 dark:border-[#222] dark:text-[#888] dark:hover:bg-[#222]"
+          }
+        >
+          i
+        </button>
+      </div>
+      {infoOpen && (
+        <p id={infoId} className="rounded-lg bg-sand-100 p-3 text-xs text-stone-600 dark:bg-[#1A1A1A] dark:text-[#AAA]">
+          When a matching site opens, CampBuddy signs in to your Recreation.gov account and adds it
+          to your cart, which holds it for 15 minutes. You still check out and pay yourself. Your
+          alert is sent either way. Uses the Recreation.gov login saved in Settings. Auto-hold
+          applies to sites found from now on — sites this scan has already seen won't be added.
+        </p>
+      )}
+      {!hasRecgovCredentials && (
+        <p className="text-xs text-stone-500 dark:text-[#888]">
+          Save your Recreation.gov login in{" "}
+          <Link to="/settings" className="font-medium text-forest-700 underline dark:text-forest-400">
+            Settings
+          </Link>{" "}
+          to use auto-hold.
+        </p>
+      )}
     </div>
   );
 }
