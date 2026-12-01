@@ -58,6 +58,8 @@ describe("design tokens", () => {
     const body = css.match(/\bbody\s*\{([^}]*)\}/)?.[1] ?? "";
     expect(body).toContain("bg-page");
     expect(body).toContain("text-ink");
+    // The mockups set Bricolage on every page, the app included.
+    expect(body).toContain("font-display");
     expect(body).not.toMatch(/dark:|#[0-9a-f]{3,8}\b/i);
   });
 
