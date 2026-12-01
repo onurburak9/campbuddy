@@ -24,4 +24,14 @@ describe("Select", () => {
     expect(onChange).toHaveBeenCalledWith("1");
     expect(screen.getByRole("option", { name: "3 nights" })).toBeDisabled();
   });
+
+  it("draws its own chevron instead of the browser's arrow, and sizes from className", () => {
+    const { container } = render(<Select value="2" onChange={vi.fn()} options={options} className="w-32" />);
+    const select = screen.getByRole("combobox");
+    expect(select).toHaveClass("appearance-none", "pr-10");
+    const wrapper = select.parentElement!;
+    expect(wrapper).toHaveClass("relative", "w-32");
+    expect(wrapper.querySelector("svg")).toHaveClass("pointer-events-none", "right-3.5");
+    expect(container.querySelectorAll("svg")).toHaveLength(1);
+  });
 });

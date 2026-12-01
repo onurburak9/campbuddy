@@ -18,6 +18,8 @@
 @layer base {
   :root,
   [data-mode="day"] {
+    /* Native parts (a dropdown's option list, scrollbars) follow the mode too. */
+    color-scheme: light;
     /* Text */
     --ink: #13301f;
     --soft: rgba(19, 48, 31, 0.74);
@@ -62,6 +64,7 @@
   }
 
   [data-mode="night"] {
+    color-scheme: dark;
     --ink: #f0efed;
     --soft: rgba(240, 239, 237, 0.76);
     --faint: rgba(240, 239, 237, 0.45);
