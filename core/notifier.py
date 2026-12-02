@@ -114,19 +114,25 @@ def send_telegram_available(chat_id: str, payloads: list[NotificationPayload], s
     _telegram_post(chat_id, availability_telegram(payloads, scan, settings.app_base_url), settings)
 
 
-def notify_available(scan, payloads: list[NotificationPayload], settings) -> None:
+def notify_available(scan, payloads: list[NotificationPayload], settings) -> bool:
+    """True if the alert reached the user on at least one channel."""
     if not payloads:
-        return
+        return False
+    delivered = False
     if scan.notify_via_email and scan.user.email:
         try:
             send_email_available(scan.user.email, payloads, settings, AlertScan.from_scan(scan))
+            delivered = True
         except Exception as e:
             logger.error("Available email failed: %s", e)
-    if scan.notify_via_telegram and scan.user.telegram_chat_id:
+    # Without a bot token send_telegram_available sends nothing, so it can't count as delivered.
+    if scan.notify_via_telegram and scan.user.telegram_chat_id and settings.telegram_bot_token:
         try:
             send_telegram_available(scan.user.telegram_chat_id, payloads, settings, AlertScan.from_scan(scan))
+            delivered = True
         except Exception as e:
             logger.error("Available Telegram failed: %s", e)
+    return delivered
 
 
 def notify_cart_results(scan, payloads: list[NotificationPayload], settings, sidecar_available: bool = True) -> None:

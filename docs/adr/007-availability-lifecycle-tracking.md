@@ -89,5 +89,11 @@ API: add `last_seen_at` and `is_available` to `ScanResultResponse`.
   `first_seen_at` and `scan_run_id` are kept, and the notified and cart fields are
   reset. A transient empty result from the provider therefore flips every row to
   unavailable, and the next run re-notifies all of them.
+- **Later change (issue #95):** `notified` now gates notification too. It is set
+  only when the "available" alert reached at least one channel. A row that is
+  still available but `notified=false` is alerted again on the next run. It is not
+  sent to cart-add again, because it went through the cart phase when it was new.
+  A scan with no working channel (both off, or Telegram without a linked chat or
+  bot token) therefore keeps its rows unnotified, and they are retried every run.
 - Until this is built, the web UI's run-detail and results views are limited to
   first-discovery data and must label that limitation explicitly.
