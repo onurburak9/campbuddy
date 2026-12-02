@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 120">
-  <!-- A small low-poly ridge with a tent, for the first-visit screen. Values: docs/design/app-mockups.html (#s-welcome). -->
-  <path d="M0 100 L60 50 L100 80 L160 30 L220 80 L300 60 L300 120 L0 120Z" fill="#2E6F40" fill-opacity=".5"/>
-  <path d="M0 110 L90 80 L150 104 L230 84 L300 104 L300 120 L0 120Z" fill="#235732"/>
-  <path d="M130 104 L150 74 L170 104Z" fill="#E9A23B"/>
-  <path d="M144 104 L150 92 L156 104Z" fill="#C7522A"/>
-</svg>
