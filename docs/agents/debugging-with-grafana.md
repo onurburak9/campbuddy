@@ -124,6 +124,46 @@ quantile_over_time(0.95,
 {container="campbuddy-app-1"} | logfmt | event="cart_add" | scan_id="12" | result="failure"
 ```
 
+## Shared availability fetches
+
+Scans watching the same campground and month share one Recreation.gov fetch
+(#102, [ADR 009](../adr/009-share-recreation-gov-fetches.md)). Every fetch
+logs one line from `campbuddy-app-1`:
+
+```
+event=availability_fetch provider=RecreationDotGov kind=availability cache=miss duration_ms=812 scan_id=12 campground_id=233683 month=2027-01
+event=availability_fetch provider=RecreationDotGov kind=availability cache=hit duration_ms=0 scan_id=14 campground_id=233683 month=2027-01
+event=availability_fetch provider=RecreationDotGov kind=metadata cache=wait duration_ms=640 scan_id=15 campground_id=233683
+```
+
+| Field | Notes |
+|-------|-------|
+| `kind` | `availability` (one month) or `metadata` (the campground's campsite list) |
+| `cache` | `miss`: fetched from Recreation.gov. `hit`: reused an entry younger than this scan's interval (60 s max). `wait`: another scan was fetching the same key, and this one used its result |
+| `duration_ms` | the fetch time on a miss, the wait on a wait, ~0 on a hit |
+
+Failed fetches are never cached, and they raise as before, so they show up
+as failed runs rather than as cache lines.
+
+```logql
+# Fetches per hour, by cache result
+sum by (cache) (count_over_time(
+  {container="campbuddy-app-1"} | logfmt | event="availability_fetch" [1h]))
+
+# Share of fetches served without calling Recreation.gov (0-1)
+sum(count_over_time({container="campbuddy-app-1"} | logfmt | event="availability_fetch" | cache=~"hit|wait" [1h]))
+/
+sum(count_over_time({container="campbuddy-app-1"} | logfmt | event="availability_fetch" [1h]))
+
+# Requests actually sent to Recreation.gov per hour, by kind
+sum by (kind) (count_over_time(
+  {container="campbuddy-app-1"} | logfmt | event="availability_fetch" | cache="miss" [1h]))
+```
+
+No `availability_fetch` lines at all while scans are running means the
+wrapper isn't applying. The likely cause is that camply's method names
+changed; see the ADR.
+
 ## Sign-in outcomes
 
 The sidecar (`campbuddy-playwright-1`) emits one `recgov_login` line per

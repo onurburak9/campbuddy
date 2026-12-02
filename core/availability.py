@@ -4,6 +4,8 @@ from datetime import date
 from camply.containers import SearchWindow
 from camply.search import SearchRecreationDotGov
 
+from core import availability_cache
+
 logger = logging.getLogger(__name__)
 
 PROVIDER_MAP = {
@@ -90,6 +92,11 @@ def check_availability(scan) -> list:
         kwargs["equipment"] = [(name, None) for name in camply_equipment]
 
     search = cls(**kwargs)
+    # Scans watching the same campground and month share one Recreation.gov
+    # fetch (#102); filtering below and inside camply stays per scan.
+    availability_cache.attach(
+        search, scan_id=getattr(scan, "id", None), polling_interval=getattr(scan, "polling_interval", None),
+    )
     # camply has now resolved the targets to the campgrounds it will poll (most
     # specific level only, deduplicated). Logged so the wizard's coverage count
     # can be checked against what actually ran.
