@@ -8,6 +8,7 @@ vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ isAuthenticated
 
 import { DesignPage } from "./DesignPage";
 import { TOKEN_GROUPS } from "../../styles/tokens";
+import { ILLUSTRATIONS } from "../ui/illustrationSet";
 import { MODE_KEY, ModeProvider } from "../../contexts/ModeContext";
 import { mockDevice } from "../../test/device";
 
@@ -120,5 +121,24 @@ describe("DesignPage", () => {
   it("is linked from the footer", () => {
     renderAt();
     expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Design" })).toHaveAttribute("href", "/design");
+  });
+
+  it("shows every scene and every single illustration, and credits both animal packs", () => {
+    renderAt();
+    const scenes = within(screen.getByRole("list", { name: "Scenes" }));
+    const singles = within(screen.getByRole("list", { name: "Cast and props" }));
+    for (const spec of ILLUSTRATIONS) {
+      const list = spec.kind === "scene" ? scenes : singles;
+      expect(list.getByRole("img", { name: spec.label })).toHaveAttribute("src", `/illustrations/${spec.name}-day.png`);
+    }
+    expect(screen.getByRole("link", { name: "gobkit.com/freebies" })).toHaveAttribute("href", "https://gobkit.com/freebies");
+    expect(screen.getByText(/Gobkit Free Animal Pack Vol\.4 and Free Animal Pack Vol\.3 \(farm\), both CC0/)).toBeInTheDocument();
+  });
+
+  it("states the illustration rules", () => {
+    renderAt();
+    const rules = within(screen.getByRole("region", { name: "Rules" }));
+    expect(rules.getByText(/one illustration per screen/)).toBeInTheDocument();
+    expect(rules.getByText(/Day and night are separate renders/)).toBeInTheDocument();
   });
 });

@@ -6,10 +6,10 @@ import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 export function ResetPasswordPage() {
   const { isAuthenticated, isLoading } = useAuth();
-  if (isLoading) return <AuthLayout loading />;
+  if (isLoading) return <AuthLayout loading scene="reset" />;
   if (isAuthenticated) return <Navigate to={DASHBOARD_PATH} replace />;
   return (
-    <AuthLayout>
+    <AuthLayout scene="reset">
       <ResetPasswordForm />
     </AuthLayout>
   );

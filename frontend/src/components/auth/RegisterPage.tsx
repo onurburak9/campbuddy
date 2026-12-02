@@ -6,10 +6,10 @@ import { DASHBOARD_PATH } from "../../lib/scanRoutes";
 
 export function RegisterPage() {
   const { isAuthenticated, isLoading } = useAuth();
-  if (isLoading) return <AuthLayout loading />;
+  if (isLoading) return <AuthLayout loading scene="signup" />;
   if (isAuthenticated) return <Navigate to={DASHBOARD_PATH} replace />;
   return (
-    <AuthLayout>
+    <AuthLayout scene="signup">
       <RegisterForm />
     </AuthLayout>
   );

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 import { Button } from "../ui/Button";
-import firstCampUrl from "../../assets/sky/first-camp.svg";
+import { Illustration } from "../ui/Illustration";
 
 /**
- * A small camp vignette, a line in the landing page's voice, and the one thing
+ * The first-visit scene (the fox by its tent), a line in the landing page's voice, and the one thing
  * to do: start a scan. Used on a first visit and when no scan is open.
  */
 export function FirstScanPrompt({
@@ -22,7 +22,7 @@ export function FirstScanPrompt({
 }) {
   return (
     <div className="flex flex-col items-center px-6 text-center">
-      <img src={firstCampUrl} alt="" aria-hidden="true" width={300} height={120} className="h-auto w-[240px] select-none md:w-[300px]" />
+      <Illustration name="first" width={300} loading="eager" className="h-auto w-[240px] select-none md:w-[300px]" />
       <h2 className="mb-1.5 mt-3.5 text-[28px] font-[780] leading-tight tracking-[-0.03em] text-ink md:text-[32px]">{title}</h2>
       <p className="mb-5 max-w-sm text-soft">{text}</p>
       <Button onClick={onNewScan} disabled={disabled} title={disabled ? "Scan limit reached" : undefined}>

@@ -3,23 +3,30 @@ import { LandingNav } from "../landing/LandingNav";
 import { useMode } from "../../contexts/ModeContext";
 import { Spinner } from "../ui/Spinner";
 import { cn } from "../../lib/cn";
+import { Illustration } from "../ui/Illustration";
 import ridgeUrl from "../../assets/sky/ridge.svg";
 import sunUrl from "../../assets/sky/sun.svg";
 import moonUrl from "../../assets/sky/moon.svg";
+
+/** Each auth page has its own scene on the ridge. */
+export type AuthScene = "login" | "signup" | "reset";
 
 interface AuthLayoutProps {
   children?: ReactNode;
   /** While the session check is out: the same sky and top bar, with a spinner in place of the card. */
   loading?: boolean;
+  /** The illustration on the ridge: log in, sign up, or both password pages. */
+  scene?: AuthScene;
 }
 
 /**
  * Log in, register and the password pages: the landing page's sky, with a
- * frosted card in the middle and a low-poly ridge and tent along the bottom.
+ * frosted card in the middle and a low-poly ridge along the bottom, with the
+ * page's rendered scene standing on it, right of the card.
  * Day and night are the site-wide mode (ModeContext), set on <html>.
  * Mockup: docs/design/app-mockups.html ("Log in").
  */
-export function AuthLayout({ children, loading = false }: AuthLayoutProps) {
+export function AuthLayout({ children, loading = false, scene = "login" }: AuthLayoutProps) {
   const night = useMode().mode === "night";
   return (
     <div
@@ -32,6 +39,12 @@ export function AuthLayout({ children, loading = false }: AuthLayoutProps) {
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[170px] w-full select-none object-cover object-bottom md:h-[230px]"
       />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-1 right-[4%] select-none md:bottom-[34px] md:left-[calc(50%_+_150px)] md:right-auto"
+      >
+        <Illustration name={scene} width={240} loading="eager" className="h-auto w-[140px] md:w-[230px]" />
+      </div>
       <LandingNav toggle />
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-[130px] pt-2 md:pb-[90px]">
         {loading ? (

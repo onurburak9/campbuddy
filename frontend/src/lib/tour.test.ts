@@ -36,15 +36,49 @@ describe("tour", () => {
   });
 
   describe("welcome tour", () => {
-    it("targets the 3 welcome-screen data-tour selectors in order", () => {
+    it("opens on a welcome card, then targets the 3 welcome-screen data-tour selectors in order", () => {
       startWelcomeTour();
       const config = driverMock.mock.calls[0][0];
       expect(config.steps.map((s: any) => s.element)).toEqual([
+        undefined,
         '[data-tour="scans-list"]',
         '[data-tour="new-scan-button"]',
         '[data-tour="settings-link"]',
       ]);
       expect(driveMock).toHaveBeenCalledTimes(1);
+    });
+
+    it("counts the stops after the welcome card in its line", () => {
+      startWelcomeTour();
+      const [welcome, ...stops] = driverMock.mock.calls[0][0].steps;
+      expect(welcome.popover.title).toBe("Welcome to camp.");
+      expect(stops).toHaveLength(3);
+      expect(welcome.popover.description).toBe("Three quick stops and you'll know your way around.");
+    });
+
+    it("puts the fox and lamb picture across the top of the welcome card only", () => {
+      startWelcomeTour();
+      const config = driverMock.mock.calls[0][0];
+      const card = (index: number) => {
+        const wrapper = document.createElement("div");
+        const title = document.createElement("header");
+        const footerButtons = document.createElement("span");
+        const nextButton = document.createElement("button");
+        footerButtons.appendChild(nextButton);
+        wrapper.append(title, footerButtons);
+        config.onPopoverRender({ wrapper, title, footerButtons, progress: document.createElement("span"), nextButton }, { state: { activeIndex: index } });
+        return wrapper;
+      };
+      const first = card(0);
+      const hero = first.firstElementChild!;
+      expect(hero).toHaveClass("cb-tour-hero");
+      expect(hero).toHaveAttribute("aria-hidden", "true");
+      expect([...hero.querySelectorAll("img")].map((i) => i.getAttribute("src"))).toEqual([
+        "/illustrations/tour-day.png",
+        "/illustrations/tour-night.png",
+      ]);
+      expect(hero.querySelector("source")).toHaveAttribute("srcset", "/illustrations/tour-day.webp 1x, /illustrations/tour-day@2x.webp 2x");
+      expect(card(1).querySelector(".cb-tour-hero")).toBeNull();
     });
 
     it("has not been seen until the tour is destroyed", () => {

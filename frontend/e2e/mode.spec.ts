@@ -33,6 +33,21 @@ test("a first visit follows the device on every page, live", async ({ page }) =>
   await expect(html(page)).toHaveAttribute("data-mode", "day");
 });
 
+test("the page's illustration swaps to its night render in place when the mode changes", async ({ page }) => {
+  await mockApi(page, undefined, { signedOut: true });
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.goto("/login");
+  const scene = page.locator('img[src^="/illustrations/login-"]');
+  await expect.poll(() => scene.evaluate((el: HTMLImageElement) => el.currentSrc)).toContain("/illustrations/login-day");
+  // Tag the element: the same <img> must stay up, so the slot never blinks empty.
+  await scene.evaluate((el) => el.setAttribute("data-probe", "1"));
+
+  await page.getByRole("group", { name: "Day or night" }).getByRole("button", { name: "Night" }).click();
+  await expect.poll(() => scene.evaluate((el: HTMLImageElement) => el.currentSrc)).toContain("/illustrations/login-night");
+  await expect(scene).toHaveAttribute("data-probe", "1");
+  await expect.poll(() => scene.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+});
+
 test("a toggle on the landing page carries into the dashboard", async ({ page }) => {
   await mockApi(page, undefined, { signedOut: true });
   await page.emulateMedia({ colorScheme: "light" });

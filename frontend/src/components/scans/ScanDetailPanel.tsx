@@ -33,7 +33,7 @@ export function ScanDetailPanel({ scanId, onDeleted }: { scanId: number; onDelet
   useEffect(() => setEditing(false), [scanId]);
 
   if (error && !scan)
-    return <ScanNotFound message={error instanceof ApiError && error.status === 404 ? "Scan not found" : "Couldn't load this scan"} />;
+    return <ScanNotFound error={!(error instanceof ApiError && error.status === 404)} />;
   if (isLoading || !scan)
     return <div className="flex flex-1 items-center justify-center"><Spinner /></div>;
 

@@ -10,6 +10,11 @@ import { Toggle } from "../ui/Toggle";
 import { Tabs } from "../ui/Tabs";
 import { Segmented } from "../ui/Segmented";
 import { MoonIcon, SunIcon, TentGlyph } from "../ui/icons";
+import { Illustration } from "../ui/Illustration";
+import { GOBKIT_CREDIT, ILLUSTRATIONS } from "../ui/illustrationSet";
+
+const SCENES = ILLUSTRATIONS.filter((i) => i.kind === "scene");
+const SINGLES = ILLUSTRATIONS.filter((i) => i.kind === "single");
 import { DayNightSwitch, ModeSettingSwitch } from "../mode/ModeSwitches";
 import { MODES, TOKEN_GROUPS, type Mode } from "../../styles/tokens";
 import { DASHBOARD_PATH } from "../../lib/scanRoutes";
@@ -76,7 +81,8 @@ export function DesignPage() {
         <Section title="Icons and illustrations">
           <Help>
             Icons are stroked lines: 2px, round ends, in the color of the text around them. Illustrations are low-poly
-            pictures rendered once and shipped as images. Live 3D is only for the landing hero.
+            scenes from the landing island's camera, rendered once for day and once for night and shipped as images.
+            The fox leads; each page gets one scene. Live 3D is only for the landing hero.
           </Help>
           <ul className="flex flex-wrap gap-3">
             {[
@@ -90,6 +96,33 @@ export function DesignPage() {
               </li>
             ))}
           </ul>
+          <h3 className="mb-2 mt-5 text-sm font-bold">Scenes, one per page</h3>
+          <ul aria-label="Scenes" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {SCENES.map((spec) => (
+              <li key={spec.name} className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-sky px-3 pb-3 pt-4">
+                <div className="flex h-[150px] items-end justify-center">
+                  <Illustration name={spec.name} alt={spec.label} width={Math.round(Math.min(200, (150 * spec.width) / spec.height))} className="h-auto max-w-full" />
+                </div>
+                <span className="font-code text-[11px] text-soft">{spec.name}</span>
+              </li>
+            ))}
+          </ul>
+          <h3 className="mb-2 mt-5 text-sm font-bold">The cast and the props</h3>
+          <ul aria-label="Cast and props" className="mb-3 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            {SINGLES.map((spec) => (
+              <li key={spec.name} className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-sky px-2 pb-3 pt-4">
+                <div className="flex h-[96px] items-end justify-center">
+                  <Illustration name={spec.name} alt={spec.label} width={Math.round((96 * spec.width) / spec.height)} className="h-auto max-w-full" />
+                </div>
+                <span className="font-code text-[11px] text-soft">{spec.name}</span>
+              </li>
+            ))}
+          </ul>
+          <Help>
+            Rendered with <code className="font-code text-[12px]">npm run render:illustrations</code>.{" "}
+            {GOBKIT_CREDIT.text}{" "}
+            <a href={GOBKIT_CREDIT.url} className="underline hover:text-ink" rel="noreferrer" target="_blank">gobkit.com/freebies</a>
+          </Help>
         </Section>
 
         <Section title="Rules">
@@ -105,6 +138,14 @@ export function DesignPage() {
             <Rule kind="do">use mono only for what CampBuddy is doing: times, ids, run logs.</Rule>
             <Rule kind="dont">use emoji, exclamation marks, or stats as decoration.</Rule>
             <Rule kind="dont">show cart or hold states to regular users (rule 2: we find it, you book it).</Rule>
+            <Rule kind="do">
+              use <b>one illustration per screen</b>, for an empty, first-run or sign-in moment, with empty alt text:
+              the words beside it carry the meaning.
+            </Rule>
+            <Rule kind="dont">
+              put illustrations in lists, tables, the menu bar or by the orange button, or tint, flip or crop them in
+              CSS. Day and night are separate renders.
+            </Rule>
           </ul>
         </Section>
       </main>

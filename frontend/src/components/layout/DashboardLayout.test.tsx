@@ -122,10 +122,10 @@ describe("DashboardLayout URL routing", () => {
   });
 
   it.each(["/scans/abc", "/scans/0", "/scans/-3", "/scans/1.5/results"])(
-    "shows Scan not found for the non-numeric id %s",
+    "shows the not-found state for the non-numeric id %s",
     (path) => {
       renderLayout([path]);
-      expect(screen.getByRole("heading", { name: "Scan not found" })).toBeInTheDocument();
+      expect(screen.getByRole("heading", { name: "This scan wandered off." })).toBeInTheDocument();
       expect(screen.getByRole("link", { name: /back to your scans/i })).toHaveAttribute("href", "/dashboard");
       expect(screen.queryByText(/detail-panel/)).not.toBeInTheDocument();
     },

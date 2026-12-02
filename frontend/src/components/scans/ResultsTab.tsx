@@ -10,6 +10,7 @@ import { Select } from "../ui/Select";
 import { Spinner } from "../ui/Spinner";
 import { Segmented } from "../ui/Segmented";
 import { ChoiceChip } from "../ui/ChoiceChip";
+import { IllustratedEmpty } from "../ui/IllustratedEmpty";
 
 type ViewMode = "grouped" | "flat";
 type Show = "open" | "all";
@@ -55,8 +56,13 @@ export function ResultsTab({ scanId, showCart = false }: { scanId: number; showC
   }, [all, search, facility, type, show, view]);
 
   if (isLoading) return <div className="flex justify-center py-8"><Spinner /></div>;
+  // Nothing found for this scan yet, ever. (Filters that empty the list keep their own line below.)
   if (!all || all.length === 0)
-    return <p className="py-8 text-center text-sm text-soft">No results yet</p>;
+    return (
+      <IllustratedEmpty scene="results" width={240} title="Nothing open yet.">
+        We check every few minutes and tell you the moment a site opens.
+      </IllustratedEmpty>
+    );
 
   const resetPage = () => setPage(1);
   const pageItems = filtered.slice((page - 1) * pageSize, page * pageSize);

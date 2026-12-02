@@ -44,10 +44,12 @@ describe("ResultsTab (client-side filtering)", () => {
     expect(screen.queryByText("Site 42")).not.toBeInTheDocument();
   });
 
-  it("shows the no-results-yet message when the API returns an empty array", async () => {
+  it("shows the fox and cow by the fire when the scan has found nothing yet", async () => {
     server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json([])));
-    wrap(<ResultsTab scanId={7} />);
-    await screen.findByText(/no results yet/i);
+    const { container } = wrap(<ResultsTab scanId={7} />);
+    await screen.findByRole("heading", { name: "Nothing open yet." });
+    expect(screen.getByText(/tell you the moment a site opens/i)).toBeInTheDocument();
+    expect(container.querySelector('img[src="/illustrations/results-day.png"]')).toBeInTheDocument();
   });
 
   it("shows the no-match message when filters exclude everything", async () => {
@@ -56,6 +58,9 @@ describe("ResultsTab (client-side filtering)", () => {
     await waitFor(() => expect(screen.getByText("Site 42")).toBeInTheDocument());
     await userEvent.type(screen.getByPlaceholderText(/search/i), "zzzznomatch");
     await waitFor(() => expect(screen.getByText(/no results match your filters/i)).toBeInTheDocument());
+    // Filters that empty the list aren't "nothing yet": no scene.
+    expect(screen.queryByRole("heading", { name: "Nothing open yet." })).not.toBeInTheDocument();
+    expect(document.querySelector('img[src^="/illustrations/"]')).toBeNull();
   });
 });
 

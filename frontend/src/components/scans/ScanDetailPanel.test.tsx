@@ -205,10 +205,11 @@ describe("ScanDetailPanel", () => {
     expect(selectedTab()).toHaveTextContent("Settings");
   });
 
-  it("shows Scan not found with a link back when the API returns 404", async () => {
+  it("shows the not-found hare with a link back when the API returns 404", async () => {
     server.use(http.get("/api/v1/scans/404", () => HttpResponse.json({ detail: "Scan not found" }, { status: 404 })));
     renderPanel(404, ["/dashboard", "/scans/404/results"]);
-    await waitFor(() => expect(screen.getByRole("heading", { name: "Scan not found" })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole("heading", { name: "This scan wandered off." })).toBeInTheDocument());
+    expect(document.querySelector('img[src="/illustrations/notfound-day.png"]')).toBeInTheDocument();
     await userEvent.click(screen.getByRole("link", { name: /back to your scans/i }));
     expect(screen.getByTestId("where")).toHaveTextContent(/^\/dashboard$/);
   });
@@ -218,5 +219,7 @@ describe("ScanDetailPanel", () => {
     renderPanel(4, ["/scans/4"]);
     await waitFor(() => expect(screen.getByRole("heading", { name: "Couldn't load this scan" })).toBeInTheDocument());
     expect(screen.getByRole("link", { name: /back to your scans/i })).toBeInTheDocument();
+    // A server error isn't a missing scan, so it gets no picture.
+    expect(document.querySelector('img[src^="/illustrations/"]')).toBeNull();
   });
 });

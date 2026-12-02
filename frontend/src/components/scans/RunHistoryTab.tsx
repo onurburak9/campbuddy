@@ -6,6 +6,8 @@ import { PageSizeSelect } from "../ui/PageSizeSelect";
 import { Select } from "../ui/Select";
 import { Toggle } from "../ui/Toggle";
 import { Spinner } from "../ui/Spinner";
+import { Button } from "../ui/Button";
+import { IllustratedEmpty } from "../ui/IllustratedEmpty";
 
 const RANGE_OPTIONS = [
   { value: "all", label: "All time" },
@@ -47,7 +49,10 @@ export function RunHistoryTab({ scanId }: { scanId: number }) {
       {isLoading ? (
         <div className="flex justify-center py-8"><Spinner /></div>
       ) : !runs || runs.length === 0 ? (
-        <p className="py-8 text-center text-sm text-soft">No runs in this range</p>
+        <NoRuns
+          filtered={foundOnly || range !== "all"}
+          onShowAll={() => { setFoundOnly(false); setRange("all"); setPage(1); }}
+        />
       ) : (
         <>
           <div className="divide-y divide-line overflow-hidden rounded-[18px] border border-line bg-surface">
@@ -63,5 +68,28 @@ export function RunHistoryTab({ scanId }: { scanId: number }) {
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The squirrel on its stump. With no filters on, an empty list means the scan
+ * hasn't run yet; with a range or "Found sites only", it's the filters.
+ */
+function NoRuns({ filtered, onShowAll }: { filtered: boolean; onShowAll: () => void }) {
+  if (!filtered)
+    return (
+      <IllustratedEmpty scene="runs" width={220} title="No runs yet.">
+        Every check shows up here once it runs.
+      </IllustratedEmpty>
+    );
+  return (
+    <IllustratedEmpty
+      scene="runs"
+      width={220}
+      title="No runs in this range."
+      action={<Button type="button" variant="chip" size="sm" onClick={onShowAll}>Show all runs</Button>}
+    >
+      Pick a wider range, or turn off Found sites only.
+    </IllustratedEmpty>
   );
 }

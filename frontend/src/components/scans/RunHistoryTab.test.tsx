@@ -49,6 +49,35 @@ describe("RunHistoryTab", () => {
     await waitFor(() => expect(lastUrl).toContain("started_after="));
   });
 
+  it("says the scan hasn't run yet when nothing is filtered and there are no runs", async () => {
+    server.use(http.get("/api/v1/scans/7/runs", () => HttpResponse.json([])));
+    const { container } = wrap(<RunHistoryTab scanId={7} />);
+    await screen.findByRole("heading", { name: "No runs yet." });
+    expect(container.querySelector('img[src="/illustrations/runs-day.png"]')).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show all runs" })).not.toBeInTheDocument();
+  });
+
+  it("blames the filters when they empty the list, and Show all runs clears them", async () => {
+    const urls: string[] = [];
+    server.use(http.get("/api/v1/scans/7/runs", ({ request }) => {
+      urls.push(request.url);
+      return HttpResponse.json([]);
+    }));
+    wrap(<RunHistoryTab scanId={7} />);
+    await screen.findByRole("heading", { name: "No runs yet." });
+    await userEvent.selectOptions(screen.getAllByRole("combobox")[0], "7d");
+    await userEvent.click(screen.getByRole("switch", { name: /found sites only/i }));
+    await screen.findByRole("heading", { name: "No runs in this range." });
+    expect(screen.getByText(/pick a wider range, or turn off found sites only/i)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "Show all runs" }));
+    await screen.findByRole("heading", { name: "No runs yet." });
+    const last = new URL(urls[urls.length - 1]);
+    expect(last.searchParams.get("started_after")).toBeNull();
+    expect(last.searchParams.get("outcome")).toBeNull();
+    expect(screen.getAllByRole("combobox")[0]).toHaveValue("all");
+  });
+
   it("renders a run row with outcome and expandable error", async () => {
     server.use(http.get("/api/v1/scans/7/runs", () => HttpResponse.json([run])));
     wrap(<RunHistoryTab scanId={7} />);
