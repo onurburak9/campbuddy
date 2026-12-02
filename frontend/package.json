@@ -14,7 +14,8 @@
     "test:watch": "vitest",
     "lint": "tsc --noEmit",
     "test:e2e": "playwright test",
-    "test:e2e:ui": "playwright test --ui"
+    "test:e2e:ui": "playwright test --ui",
+    "render:illustrations": "node scripts/render-illustrations.mjs"
   },
   "dependencies": {
     "@tanstack/react-query": "^5.51.0",

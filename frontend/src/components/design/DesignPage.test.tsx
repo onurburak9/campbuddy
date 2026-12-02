@@ -8,6 +8,7 @@ vi.mock("../../contexts/AuthContext", () => ({ useAuth: () => ({ isAuthenticated
 
 import { DesignPage } from "./DesignPage";
 import { TOKEN_GROUPS } from "../../styles/tokens";
+import { ILLUSTRATIONS } from "../ui/illustrationSet";
 import { MODE_KEY, ModeProvider } from "../../contexts/ModeContext";
 import { mockDevice } from "../../test/device";
 
@@ -120,5 +121,15 @@ describe("DesignPage", () => {
   it("is linked from the footer", () => {
     renderAt();
     expect(within(screen.getByRole("contentinfo")).getByRole("link", { name: "Design" })).toHaveAttribute("href", "/design");
+  });
+
+  it("shows every rendered illustration and credits the animal pack", () => {
+    renderAt();
+    const list = screen.getByRole("list", { name: "Illustrations" });
+    for (const spec of ILLUSTRATIONS) {
+      expect(within(list).getByRole("img", { name: spec.label })).toHaveAttribute("src", `/illustrations/${spec.name}.png`);
+    }
+    expect(screen.getByRole("link", { name: "gobkit.com/freebies" })).toHaveAttribute("href", "https://gobkit.com/freebies");
+    expect(screen.getByText(/Gobkit Free Animal Pack Vol\.4 \(CC0\)/)).toBeInTheDocument();
   });
 });

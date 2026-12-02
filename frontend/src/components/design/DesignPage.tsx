@@ -10,6 +10,8 @@ import { Toggle } from "../ui/Toggle";
 import { Tabs } from "../ui/Tabs";
 import { Segmented } from "../ui/Segmented";
 import { MoonIcon, SunIcon, TentGlyph } from "../ui/icons";
+import { Illustration } from "../ui/Illustration";
+import { GOBKIT_CREDIT, ILLUSTRATIONS } from "../ui/illustrationSet";
 import { DayNightSwitch, ModeSettingSwitch } from "../mode/ModeSwitches";
 import { MODES, TOKEN_GROUPS, type Mode } from "../../styles/tokens";
 import { DASHBOARD_PATH } from "../../lib/scanRoutes";
@@ -90,6 +92,21 @@ export function DesignPage() {
               </li>
             ))}
           </ul>
+          <ul aria-label="Illustrations" className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {ILLUSTRATIONS.map((spec) => (
+              <li key={spec.name} className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface px-3 pb-3 pt-4">
+                <div className="flex h-[110px] items-end justify-center">
+                  <Illustration name={spec.name} alt={spec.label} width={Math.min(150, Math.round((110 * spec.width) / spec.height))} className="h-auto max-h-[110px] w-auto" />
+                </div>
+                <span className="font-code text-[11px] text-soft">{spec.name}</span>
+              </li>
+            ))}
+          </ul>
+          <Help>
+            Rendered with <code className="font-code text-[12px]">npm run render:illustrations</code>.{" "}
+            {GOBKIT_CREDIT.text}{" "}
+            <a href={GOBKIT_CREDIT.url} className="underline hover:text-ink" rel="noreferrer" target="_blank">gobkit.com/freebies</a>
+          </Help>
         </Section>
 
         <Section title="Rules">
