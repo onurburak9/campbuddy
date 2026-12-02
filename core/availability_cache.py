@@ -77,7 +77,11 @@ class FetchCache:
             if entry is not None and self._clock() - entry.fetched_at <= max_age:
                 return entry.value, ("wait" if waited else "hit")
             value = fetch()  # raises on failure: nothing is cached
-            self._entries[key] = _Entry(value, self._clock())
+            # Writes take the guard too: _prune iterates _entries under it, and
+            # another key's write during that iteration would raise
+            # "dictionary changed size during iteration".
+            with self._guard:
+                self._entries[key] = _Entry(value, self._clock())
             self._prune()
             return value, "miss"
         finally:

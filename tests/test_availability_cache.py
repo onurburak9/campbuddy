@@ -246,3 +246,56 @@ def test_a_mocked_provider_is_left_alone(mocker):
     from unittest.mock import MagicMock
     from core.availability_cache import attach
     assert attach(MagicMock(), scan_id=1, polling_interval=300) is False
+
+
+
+def test_a_write_during_pruning_waits_instead_of_breaking_the_iteration():
+    """_prune iterates the entries under the guard. A write for another key
+    from another scan's thread used to land mid-iteration and raise
+    "dictionary changed size during iteration", losing a good fetch."""
+    import threading as _threading
+    from core.availability_cache import FetchCache
+
+    clock = {"t": 0.0}
+    cache = FetchCache(clock=lambda: clock["t"])
+    cache.get_or_fetch(("availability", 1, "2027-01"), 60, lambda: "a")
+    cache.get_or_fetch(("availability", 2, "2027-01"), 60, lambda: "b")
+
+    mid_iteration = _threading.Event()
+    real_entries = cache._entries
+
+    class PausingDict(dict):
+        def items(self):
+            for n, kv in enumerate(dict.items(self)):
+                yield kv
+                if n == 0:
+                    mid_iteration.set()
+                    _threading.Event().wait(0.3)  # hold the iteration open
+
+    cache._entries = PausingDict(real_entries)
+    clock["t"] = 1000.0  # everything is stale, so _prune walks all entries
+    errors = []
+
+    def slow_fetch():
+        # The fetch is already in flight (past the lock lookup) when another
+        # scan starts pruning; its result lands mid-iteration.
+        mid_iteration.wait(2)
+        return "c"
+
+    fetch_started = _threading.Event()
+
+    def writer():
+        fetch_started.set()
+        cache.get_or_fetch(("availability", 3, "2027-01"), 60, slow_fetch)
+
+    t = _threading.Thread(target=writer)
+    t.start()
+    fetch_started.wait(2)
+    _threading.Event().wait(0.05)  # let the writer get into its fetch
+    try:
+        cache._prune()
+    except RuntimeError as e:
+        errors.append(e)
+    t.join(5)
+    assert errors == []
+    assert cache.get_or_fetch(("availability", 3, "2027-01"), 60, lambda: "x")[0] == "c"
