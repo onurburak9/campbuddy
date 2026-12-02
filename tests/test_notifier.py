@@ -342,6 +342,55 @@ def test_notify_available_swallows_send_error(mocker):
     notify_available(_scan(), [_payload()], MagicMock())
 
 
+# The runner marks rows notified only when notify_available reports delivery.
+
+def test_notify_available_reports_delivery_on_success(mocker):
+    mocker.patch("core.notifier.send_email_available")
+    assert notify_available(_scan(), [_payload()], MagicMock()) is True
+
+
+def test_notify_available_reports_failure_when_every_channel_raises(mocker):
+    mocker.patch("core.notifier.send_email_available", side_effect=RuntimeError("smtp"))
+    mocker.patch("core.notifier.send_telegram_available", side_effect=RuntimeError("tg"))
+    assert notify_available(_scan(telegram=True), [_payload()], MagicMock()) is False
+
+
+def test_notify_available_partial_delivery_counts_as_delivered(mocker, caplog):
+    mocker.patch("core.notifier.send_email_available", side_effect=RuntimeError("smtp down"))
+    send_tg = mocker.patch("core.notifier.send_telegram_available")
+    assert notify_available(_scan(telegram=True), [_payload()], MagicMock()) is True
+    send_tg.assert_called_once()
+    assert "Available email failed: smtp down" in caplog.text
+
+
+def test_notify_available_reports_failure_when_no_channel_is_enabled(mocker):
+    mocker.patch("core.notifier.send_email_available")
+    mocker.patch("core.notifier.send_telegram_available")
+    assert notify_available(_scan(email=False, telegram=False), [_payload()], MagicMock()) is False
+
+
+def test_notify_available_telegram_without_bot_token_is_not_delivered(mocker):
+    mock_post = mocker.patch("core.notifier.requests.post")
+    settings = make_settings(telegram_bot_token="")
+    assert notify_available(_scan(email=False, telegram=True), [_payload()], settings) is False
+    mock_post.assert_not_called()
+
+
+def test_notify_available_partial_delivery_through_real_transports(mocker):
+    mocker.patch("core.notifier.smtplib.SMTP", side_effect=OSError("connection refused"))
+    mock_post = mocker.patch("core.notifier.requests.post")
+    mock_post.return_value.ok = True
+    assert notify_available(_scan(telegram=True), [_payload()], make_settings()) is True
+
+
+def test_notify_available_fails_when_real_transports_fail(mocker):
+    mocker.patch("core.notifier.smtplib.SMTP", side_effect=OSError("connection refused"))
+    mock_post = mocker.patch("core.notifier.requests.post")
+    mock_post.return_value.ok = False
+    mock_post.return_value.status_code = 502
+    assert notify_available(_scan(telegram=True), [_payload()], make_settings()) is False
+
+
 def test_notify_available_sends_telegram(mocker):
     send_tg = mocker.patch("core.notifier.send_telegram_available")
     notify_available(_scan(telegram=True), [_payload()], MagicMock())

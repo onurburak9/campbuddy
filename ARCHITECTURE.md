@@ -53,13 +53,16 @@ Executes a single scan end-to-end:
 1. Calls availability checker
 2. Writes `scan_run` record (always, regardless of outcome)
 3. Dedupes new sites against existing `scan_results` (with `notify_on_new_only`, a
-   row that is still `is_available` is skipped; one that dropped out and came back is
-   reactivated and re-notified), inserts rows, and updates the
-   availability lifecycle (bumps `last_seen_at`/`is_available` for sites still present,
-   flips previously-available sites that dropped out to unavailable)
+   row that is still `is_available` and `notified` is skipped; one that is still
+   available but whose alert never got through is alerted again but not carted again;
+   one that dropped out and came back is reactivated and re-notified), inserts rows,
+   and updates the availability lifecycle (bumps `last_seen_at`/`is_available` for
+   sites still present, flips previously-available sites that dropped out to unavailable)
 4. Finalizes the `ScanRun` (`outcome`, `sites_found`, `finished_at`) *before* any
    cart-add, so a sidecar crash can't leave the run record orphaned
-5. If there are new sites, sends the "available" notification (`notify_available`)
+5. If there are new or retried sites, sends the "available" notification
+   (`notify_available`). It returns whether at least one channel delivered it, and
+   only then are the rows marked `notified`
 6. If the scan has `auto_book` enabled and the user has both Recreation.gov
    credentials, checks sidecar health, then batch-adds all new sites to cart in a
    single sidecar call (one login per run) and sends the cart-results notification
@@ -146,16 +149,17 @@ Scheduler fires scan_id=N
         → for each site:
             → dedup check (campsite_id + booking_date already in scan_results?)
                 → no row: write ScanResult(cart_added=False, notified=False, is_available=True)
-                → row with is_available=True: skip (continuously available)
+                → row with is_available=True, notified=True: skip (continuously available)
+                → row with is_available=True, notified=False: retry the alert (no cart-add)
                 → row with is_available=False: reactivate it and re-notify
                   (first_seen_at kept; notified + cart fields reset)
         → update availability lifecycle for existing ScanResults (last_seen_at, is_available)
         → finalize ScanRun(outcome, sites_found, finished_at)   ← before any cart-add
-        → if new sites found:
-            → notifier.notify_available(scan, payloads, settings)
+        → if new or retried sites:
+            → notifier.notify_available(scan, payloads, settings) → delivered?
                 → send_email_available() and/or send_telegram_available()
-            → mark those ScanResults notified=True
-        → if scan.auto_book and user has both rec.gov credentials:
+            → only if delivered on at least one channel: mark those ScanResults notified=True
+        → if new sites found and scan.auto_book and user has both rec.gov credentials:
             → booking.sidecar_healthy(settings)
                 → not healthy → notifier.notify_cart_results(scan, payloads, settings, sidecar_available=False); stop
             → booking.attempt_cart_add_batch(sites, email, password, settings)

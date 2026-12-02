@@ -283,7 +283,7 @@ def test_returning_site_notified_flag_stays_false_when_send_fails(
     )
     mocker.patch(
         "core.runner.notify_available",
-        side_effect=[None, RuntimeError("smtp down")],
+        side_effect=[True, RuntimeError("smtp down")],
     )
     run_scan(scan_id, factory, settings)
     run_scan(scan_id, factory, settings)
@@ -629,6 +629,147 @@ def test_notified_only_set_on_available_success(factory, scan_id, settings, mock
     with factory() as db:
         r = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).first()
         assert r is not None and r.notified is False
+
+
+# Issue #95: an alert that reached no channel must not be stamped notified, and
+# the next run that still sees the site sends it again, without carting it again.
+
+def _real_alert_settings(settings):
+    # The alert is rendered and sent for real, so these must be real values.
+    settings.smtp_host = "smtp.example.com"
+    settings.smtp_port = 587
+    settings.smtp_user = "from@example.com"
+    settings.smtp_password = "pass"
+    settings.smtp_from = "CampBuddy <from@example.com>"
+    settings.app_base_url = "https://cb.example.com"
+    settings.telegram_bot_token = "bot123:token"
+    return settings
+
+
+def test_failed_alert_leaves_row_unnotified(factory, scan_id, settings, mocker, caplog):
+    _real_alert_settings(settings)
+    mocker.patch("core.runner.check_availability", return_value=[make_site()])
+    mocker.patch("core.notifier.smtplib.SMTP", side_effect=OSError("connection refused"))
+    run_scan(scan_id, factory, settings)
+    assert "Available email failed: connection refused" in caplog.text
+    with factory() as db:
+        r = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one()
+        assert r.notified is False
+        assert r.notified_at is None
+
+
+def test_delivered_alert_marks_row_notified(factory, scan_id, settings, mocker):
+    _real_alert_settings(settings)
+    mocker.patch("core.runner.check_availability", return_value=[make_site()])
+    smtp = mocker.patch("core.notifier.smtplib.SMTP")
+    run_scan(scan_id, factory, settings)
+    smtp.return_value.__enter__.return_value.sendmail.assert_called_once()
+    with factory() as db:
+        r = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one()
+        assert r.notified is True
+        assert r.notified_at is not None
+
+
+def test_failed_alert_is_retried_next_run_then_skipped(factory, scan_id, settings, mocker):
+    _real_alert_settings(settings)
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [make_site()], [make_site()]],
+    )
+    smtp = mocker.patch(
+        "core.notifier.smtplib.SMTP",
+        side_effect=[OSError("connection refused"), MagicMock()],
+    )
+    run_scan(scan_id, factory, settings)  # alert fails
+    run_scan(scan_id, factory, settings)  # still available: retried, delivered
+    with factory() as db:
+        r = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one()
+        assert r.notified is True
+        assert r.notified_at is not None
+    run_scan(scan_id, factory, settings)  # notified and still available: skipped
+    assert smtp.call_count == 2
+    with factory() as db:
+        assert db.query(ScanResult).filter(ScanResult.scan_id == scan_id).count() == 1
+
+
+def _autobook_mocks(mocker):
+    mocker.patch("core.runner.sidecar_healthy", return_value=True)
+    mocker.patch("core.runner.decrypt_password", return_value="plaintext")
+    cart = mocker.patch(
+        "core.runner.attempt_cart_add_batch",
+        side_effect=lambda sites, *a, **k: [{"success": True, "error": None}] * len(sites),
+    )
+    return cart, mocker.patch("core.runner.notify_cart_results")
+
+
+def test_retried_alert_is_not_carted_again(factory, scan_id, settings, mocker):
+    _enable_autobook(factory, scan_id)
+    site_a, site_b = make_site(campsite_id="A"), make_site(campsite_id="B")
+    mocker.patch("core.runner.check_availability", side_effect=[[site_a], [site_a, site_b]])
+    notify = mocker.patch("core.runner.notify_available", side_effect=[False, True])
+    cart, cart_results = _autobook_mocks(mocker)
+    run_scan(scan_id, factory, settings)  # A is new: alert fails, A is carted
+    run_scan(scan_id, factory, settings)  # A retried, B new: only B is carted
+    alerted = notify.call_args_list[1].args[1]
+    assert sorted(p.booking_url for p in alerted) == [site_a.booking_url, site_b.booking_url]
+    assert cart.call_count == 2
+    assert [s["booking_url"] for s in cart.call_args_list[1].args[0]] == [site_b.booking_url]
+    assert [p.booking_url for p in cart_results.call_args_list[1].args[1]] == [site_b.booking_url]
+    with factory() as db:
+        rows = db.query(ScanResult).filter(ScanResult.scan_id == scan_id).all()
+        assert all(r.notified for r in rows)
+
+
+def test_retry_only_run_skips_the_cart_phase(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    _enable_autobook(factory, scan_id)
+    mocker.patch("core.runner.check_availability", side_effect=[[make_site()], [make_site()]])
+    notify = mocker.patch("core.runner.notify_available", side_effect=[False, True])
+    cart, cart_results = _autobook_mocks(mocker)
+    run_scan(scan_id, factory, settings)
+    run_scan(scan_id, factory, settings)
+    assert notify.call_count == 2
+    assert cart.call_count == 1
+    assert cart_results.call_count == 1
+    assert sum("event=cart_add" in r.getMessage() for r in caplog.records) == 1
+
+
+def test_unnotified_site_that_went_away_is_not_retried(factory, scan_id, settings, mocker):
+    mocker.patch(
+        "core.runner.check_availability",
+        side_effect=[[make_site()], [], [make_site()]],
+    )
+    notify = mocker.patch("core.runner.notify_available", side_effect=[False, True])
+    run_scan(scan_id, factory, settings)  # alert fails
+    run_scan(scan_id, factory, settings)  # gone: nothing to retry
+    assert notify.call_count == 1
+    run_scan(scan_id, factory, settings)  # back: alerted as a returning site
+    assert notify.call_count == 2
+    with factory() as db:
+        assert db.query(ScanResult).filter(ScanResult.scan_id == scan_id).one().notified is True
+
+
+def test_new_site_repeated_within_one_run_is_alerted_and_carted_once(
+    factory, scan_id, settings, mocker
+):
+    _enable_autobook(factory, scan_id)
+    mocker.patch("core.runner.check_availability", return_value=[make_site(), make_site()])
+    notify = mocker.patch("core.runner.notify_available", return_value=True)
+    cart, _ = _autobook_mocks(mocker)
+    run_scan(scan_id, factory, settings)
+    assert len(notify.call_args.args[1]) == 1
+    assert len(cart.call_args.args[0]) == 1
+
+
+def test_retry_decision_is_logged(factory, scan_id, settings, mocker, caplog):
+    caplog.set_level("INFO", logger="core.runner")
+    mocker.patch("core.runner.check_availability", side_effect=[[make_site()], [make_site()]])
+    mocker.patch("core.runner.notify_available", side_effect=[False, True])
+    run_scan(scan_id, factory, settings)
+    run_scan(scan_id, factory, settings)
+    messages = [r.getMessage() for r in caplog.records]
+    assert sum("alert never delivered — retrying" in m for m in messages) == 1
+    assert sum("will retry next run" in m for m in messages) == 1
 
 
 def test_run_persists_facility_and_area_identifiers(factory, scan_id, settings, mocker):

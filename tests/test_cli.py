@@ -323,3 +323,12 @@ def test_test_notify_uses_future_dates(runner, factory, mocker):
     payload = notify.call_args[0][1][0]
     assert payload.booking_date == date.today() + timedelta(days=30)
     assert payload.booking_end_date == date.today() + timedelta(days=33)
+
+
+def test_test_notify_reports_when_nothing_was_delivered(runner, factory, mocker):
+    mocker.patch("core.notifier.notify_available", return_value=False)
+    scan_id = _seed_scan(factory, _seed_user(factory))
+    result = runner.invoke(cli, ["test-notify", str(scan_id)])
+    assert result.exit_code == 1
+    assert "not delivered" in result.output
+    assert "Test notification sent." not in result.output

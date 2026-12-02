@@ -222,7 +222,10 @@ def test_notify(scan_id: int):
             nights=3,
             recreation_area="TEST — Yosemite National Park",
         )
-        notify_available(scan, [payload], settings)
+        delivered = notify_available(scan, [payload], settings)
+    if not delivered:
+        click.echo("Test notification was not delivered on any channel; see the log for why.")
+        raise SystemExit(1)
     click.echo("Test notification sent.")
 
 

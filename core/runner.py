@@ -85,9 +85,15 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
 
     # TX2: dedup + insert new results, collect payloads.
     # Under notify_on_new_only, an existing row is skipped only while it is
-    # still available. A row that dropped out (is_available=False) and is back
-    # counts as a fresh notification event: the same row is reactivated.
+    # still available and its alert reached the user. A still-available row
+    # whose alert never got through goes in retry_items: it is alerted again
+    # but not carted again. A row that dropped out (is_available=False) and is
+    # back counts as a fresh notification event: the same row is reactivated.
     new_items: list[tuple[int, NotificationPayload, dict]] = []
+    retry_items: list[tuple[int, NotificationPayload]] = []
+    # Rows already picked up this run. A key repeated within this run's sites
+    # finds its row available and unnotified, and must not be retried as well.
+    queued: set[int] = set()
     with get_db(session_factory) as db:
         for site in sites:
             booking_date = _as_date(site.booking_date)
@@ -95,6 +101,7 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
             campsite_id = str(site.campsite_id)
             seen = _now()
             result = None
+            retry = False
             if scan.notify_on_new_only:
                 existing = (
                     db.query(ScanResult)
@@ -106,13 +113,20 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
                     .order_by(ScanResult.id.desc())
                     .first()
                 )
-                if existing and existing.is_available:
+                if existing and existing.is_available and (existing.notified or existing.id in queued):
                     logger.info(
                         "Scan %d: site %s on %s continuously available — skipping",
                         scan_id, campsite_id, booking_date,
                     )
                     continue
-                if existing:
+                if existing and existing.is_available:
+                    logger.info(
+                        "Scan %d: site %s on %s still available, alert never delivered — retrying",
+                        scan_id, campsite_id, booking_date,
+                    )
+                    result = existing
+                    retry = True
+                elif existing:
                     logger.info(
                         "Scan %d: site %s on %s returned after absence — re-notifying",
                         scan_id, campsite_id, booking_date,
@@ -151,6 +165,7 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
                 )
                 db.add(result)
                 db.flush()
+            queued.add(result.id)
             payload = NotificationPayload(
                 facility_name=site.facility_name, site_name=site.campsite_site_name,
                 campsite_type=site.campsite_type, booking_date=booking_date,
@@ -158,6 +173,9 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
                 cart_added=False, nights=scan.nights,
                 recreation_area=site.recreation_area,
             )
+            if retry:
+                retry_items.append((result.id, payload))
+                continue
             new_items.append((
                 result.id, payload,
                 {"booking_url": site.booking_url,
@@ -185,19 +203,31 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
         run.sites_found = len(sites)
         run.finished_at = _now()
 
-    if not new_items:
+    if not new_items and not retry_items:
         return
 
-    # Email #1 — available (fast). Mark notified only on success.
+    # Email #1 — available (fast). Mark notified only if it reached the user.
     payloads = [p for _, p, _ in new_items]
+    alert_ids = [rid for rid, _, _ in new_items] + [rid for rid, _ in retry_items]
     try:
-        notify_available(scan, payloads, settings)
-        with get_db(session_factory) as db:
-            db.query(ScanResult).filter(
-                ScanResult.id.in_([rid for rid, _, _ in new_items])
-            ).update({"notified": True, "notified_at": _now()}, synchronize_session=False)
+        if notify_available(scan, payloads + [p for _, p in retry_items], settings):
+            with get_db(session_factory) as db:
+                db.query(ScanResult).filter(
+                    ScanResult.id.in_(alert_ids)
+                ).update({"notified": True, "notified_at": _now()}, synchronize_session=False)
+        else:
+            # The notifier logged each failed channel. Rows stay unnotified,
+            # so the next run that still finds these sites sends them again.
+            logger.info(
+                "Available alert for scan %d reached no channel; %d sites will retry next run",
+                scan_id, len(alert_ids),
+            )
     except Exception as e:
         logger.error("Available notification failed for scan %d: %s", scan_id, e)
+
+    # Retried rows were carted (or skipped) when they were new; only new ones go on.
+    if not new_items:
+        return
 
     # Cart-add + Email #2 — only when auto_book is on.
     if not scan.auto_book:
