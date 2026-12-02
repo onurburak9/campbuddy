@@ -1,0 +1,203 @@
+<!-- Reference only: the throwaway renderer behind the approved illustration mockups (issue #115). Not product code. Serve this folder with builders.js beside it and a ./three link to three@0.160, and ./packs/{animals,farm}/ with the Gobkit GLBs. -->
+<!doctype html>
+<html><head><meta charset="utf-8"><title>render</title>
+<style>html,body{margin:0;background:transparent} canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./three/build/three.module.js","three/addons/":"./three/examples/jsm/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from "three";
+import { DAY, NIGHT, mulberry32, pine, PINE_GREENS, tent, emptyPitch, campfire, rock, logSeat, miniIsland, bird, animal, bush, tuft, stump } from "./mock-builders.js";
+
+const DIR = new THREE.Vector3(12, 8.5, 14).normalize(); // the hero camera's direction
+const FOV = 32;
+
+
+// Screen-space placement: sx = along screen right, d = toward the camera. face(deg): 0 = looks at the viewer, +90 = screen right, -90 = screen left, 180 = away.
+const RIGHT = new THREE.Vector3(14, 0, -12).normalize(), TOWARD = new THREE.Vector3(12, 0, 14).normalize();
+const P = (sx, d) => [RIGHT.x * sx + TOWARD.x * d, RIGHT.z * sx + TOWARD.z * d];
+const face = (deg) => Math.atan2(12, 14) + (deg * Math.PI) / 180;
+async function build(shot, M, night) {
+  const rnd = mulberry32(11);
+  const g = new THREE.Group();
+  let ground = true, flyers = [];
+  const put = (o, x, z, y = 0, ry = 0) => { o.position.set(x, y, z); o.rotation.y += ry; g.add(o); return o; };
+  const facing = Math.atan2(12, 14);
+  switch (shot) {
+    case "tent": put(tent(M), 0, 0, 0, facing - 0.35); break;
+    case "campfire": put(campfire(M), 0, 0); break;
+    case "pine": put(pine(rnd, 1), 0, 0); break;
+    case "pines": put(pine(rnd, 1.15, PINE_GREENS[0]), -0.35, -0.3); put(pine(rnd, 0.85, PINE_GREENS[2]), 0.6, 0.1); put(pine(rnd, 0.65, PINE_GREENS[1]), -0.05, 0.6); break;
+    case "bush": put(bush(rnd, 1), 0, 0); put(tuft(rnd, 1.1), 0.55, 0.25); put(tuft(rnd, 0.8), -0.45, 0.35); break;
+    case "stump": put(stump(), 0, 0); break;
+    case "rock": put(rock(rnd, 0.32), 0, 0); put(rock(rnd, 0.2), 0.42, 0.18); put(rock(rnd, 0.13), -0.2, 0.4); break;
+    case "bird": { const b = put(bird(), 0, 0, 0, 0.9); b.rotation.z = 0.15; ground = false; break; }
+    case "flock": { ground = false; [[0, 0, 1], [1.1, 0.35, 0.75], [-0.9, 0.55, 0.6]].forEach(([x, y, s], i) => { const b = put(bird(), x, 0, y, 0.9 + i * 0.12); b.scale.setScalar(s); b.rotation.z = 0.12 - i * 0.1; }); break; }
+    case "fox": case "hare": case "squirrel": case "doe": case "goose": case "hedgehog":
+      put(await animal(shot[0].toUpperCase() + shot.slice(1), { length: 1 }), 0, 0, 0, 0.15); break;
+    case "cow": case "lamb": case "holstein": case "piglet": case "calf":
+      put(await animal({ cow: "HighlandCow", lamb: "Lamb", holstein: "HolsteinCow", piglet: "Piglet", calf: "Calf" }[shot], { pack: "farm", length: 1 }), 0, 0, 0, 0.15); break;
+    case "eagle": put(await animal("Eagle", { pack: "birds", length: 1 }), 0, 0, 0, 0.15); break;
+    case "island": case "island-animals": case "island-tiny": {
+      ground = false;
+      const { island, heightAt } = miniIsland(rnd, 2.6, 2.1);
+      g.add(island);
+      const T = [0.15, -0.75], F = [0.95, 0.35];
+      put(tent(M), T[0], T[1], heightAt(...T), facing - 0.15);
+      put(campfire(M), F[0], F[1], heightAt(...F));
+      put(logSeat(), F[0] + 0.55, F[1] - 0.45, heightAt(F[0] + 0.55, F[1] - 0.45), 0.6);
+      [[-1.55, -0.2, 0.95, 0], [-1.0, -1.35, 1.2, 3], [-1.7, 0.95, 0.7, 2], [1.35, -1.4, 0.8, 1], [-0.6, 1.55, 0.6, 2]].forEach(([x, z, s, c]) => put(pine(rnd, s, PINE_GREENS[c]), x, z, heightAt(x, z) - 0.02));
+      [[0.6, 1.5, 0.14], [1.7, 0.5, 0.11], [-0.2, 0.75, 0.09]].forEach(([x, z, s]) => put(rock(rnd, s), x, z, heightAt(x, z)));
+      if (shot !== "island") {
+        const tiny = shot === "island-tiny";
+        put(await animal("Fox", { length: tiny ? 0.42 : 0.62 }), F[0] - 0.55, F[1] + 0.35, heightAt(F[0] - 0.55, F[1] + 0.35), 0.9);
+        put(await animal("Hare", { length: tiny ? 0.38 : 0.55, frame: 14 }), -0.75, 0.95, heightAt(-0.75, 0.95), 0.2);
+        if (!night) { const b1 = put(bird(), 0.9, -0.6, 2.7, 0.9); b1.scale.setScalar(0.55); const b2 = put(bird(), 1.6, -0.1, 3.05, 1.0); b2.scale.setScalar(0.42); b2.rotation.z = -0.1; }
+      }
+      break;
+    }
+    case "watch": { // fox keeping watch by the fire
+      put(campfire(M), 0.55, 0.1); put(logSeat(), 1.25, -0.4, 0, 0.6);
+      put(await animal("Fox", { length: 1.35 }), -0.55, 0.75, 0, 1.0);
+      put(pine(rnd, 1.05, PINE_GREENS[0]), -0.9, -0.9); put(pine(rnd, 0.7, PINE_GREENS[2]), 0.15, -1.25);
+      break;
+    }
+    case "notfound": { // an empty pitch, a hare wondering where the tent went
+      put(emptyPitch(), 0.2, -0.2, 0, facing - 0.35);
+      put(await animal("Hare", { length: 1.5, frame: 14 }), -0.95, 1.0, 0, 0.5);
+      put(pine(rnd, 0.95, PINE_GREENS[0]), 1.55, -0.95); put(rock(rnd, 0.2), 1.35, 0.6);
+      break;
+    }
+    case "firstcamp": { // character-led: a big fox beside the tent
+      put(tent(M), -0.6, 0.3, 0, facing - 0.4);
+      put(await animal("Fox", { length: 1.3 }), 0.75, -0.75, 0, -0.1);
+      put(pine(rnd, 1.1, PINE_GREENS[0]), 0.35, -2.0); put(pine(rnd, 0.75, PINE_GREENS[2]), 2.0, -1.9);
+      break;
+    }
+    case "goose-pair": { put(await animal("Goose", { length: 0.9 }), 0, 0, 0, 0.3); put(await animal("Goose", { length: 0.7, frame: 18 }), 0.9, -0.55, 0, 0.0); break; }
+
+    case "s-login": { const at = (o, xy, ry = 0) => { o.position.set(xy[0], o.position.y, xy[1]); o.rotation.y = ry; g.add(o); return o; };
+      at(tent(M), P(-0.85, -0.45), face(-25)); at(campfire(M), P(0.35, 0.75));
+      at(await animal("Fox", { length: 1.15 }), P(1.3, 0.45), face(-70));
+      at(pine(rnd, 1.15, PINE_GREENS[0]), P(0.85, -1.7)); at(pine(rnd, 0.8, PINE_GREENS[2]), P(1.85, -1.25)); at(rock(rnd, 0.22), P(-2.0, 0.55)); at(rock(rnd, 0.13), P(-1.65, 0.85)); at(tuft(rnd), P(1.0, 1.15)); break; }
+    case "s-signup": { const at = (o, xy, ry = 0) => { o.position.set(xy[0], o.position.y, xy[1]); o.rotation.y = ry; g.add(o); return o; };
+      at(await animal("Fox", { length: 1.1 }), P(-0.75, 0.45), face(55));
+      at(await animal("HolsteinCow", { pack: "farm", length: 1.25 }), P(0.85, 0.0), face(-60));
+      at(pine(rnd, 1.2, PINE_GREENS[0]), P(1.45, -1.35)); at(pine(rnd, 0.8, PINE_GREENS[2]), P(0.45, -1.75)); at(rock(rnd, 0.26), P(-1.75, -0.35)); at(rock(rnd, 0.14), P(-1.4, 0.1)); break; }
+    case "s-reset": { const at = (o, xy, ry = 0) => { o.position.set(xy[0], o.position.y, xy[1]); o.rotation.y = ry; g.add(o); return o; };
+      at(await animal("Hedgehog", { length: 0.85 }), P(-0.2, 0.35), face(-35));
+      at(rock(rnd, 0.42), P(0.95, -0.25)); at(rock(rnd, 0.22), P(1.45, 0.3)); at(rock(rnd, 0.14), P(0.55, 0.45));
+      at(pine(rnd, 1.05, PINE_GREENS[0]), P(-1.05, -1.05)); at(tuft(rnd), P(-0.85, 0.7)); break; }
+    case "s-first": { const at = (o, xy, ry = 0) => { o.position.set(xy[0], o.position.y, xy[1]); o.rotation.y = ry; g.add(o); return o; };
+      at(tent(M), P(-0.75, -0.25), face(-20)); at(await animal("Fox", { length: 1.2 }), P(0.75, 0.45), face(-30));
+      at(pine(rnd, 0.95, PINE_GREENS[0]), P(1.35, -0.75)); at(pine(rnd, 0.7, PINE_GREENS[2]), P(1.95, -0.35));
+      at(bush(rnd, 0.95), P(2.55, -0.05)); at(await animal("Hare", { length: 0.9, frame: 14 }), P(2.15, 0.6), face(-75)); at(rock(rnd, 0.16), P(-1.9, 0.6)); at(tuft(rnd), P(1.45, 0.95)); break; }
+    case "s-results": { const at = (o, xy, ry = 0) => { o.position.set(xy[0], o.position.y, xy[1]); o.rotation.y = ry; g.add(o); return o; };
+      at(campfire(M), P(0, 0.55)); at(await animal("Fox", { length: 1.15 }), P(-1.0, 0.8), face(60));
+      at(await animal("HighlandCow", { pack: "farm", length: 1.3 }), P(1.15, -0.2), face(-55));
+      { const l = logSeat(); at(l, P(0.1, -0.6), face(8)); }
+      at(pine(rnd, 1.15, PINE_GREENS[0]), P(-0.55, -1.7)); at(pine(rnd, 0.8, PINE_GREENS[2]), P(-1.6, -1.2)); break; }
+    case "s-notfound": { const at = (o, xy, ry = 0) => { o.position.set(xy[0], o.position.y, xy[1]); o.rotation.y = ry; g.add(o); return o; };
+      at(await animal("Hare", { length: 1.25, frame: 14 }), P(-0.1, 0.45), face(150));
+      at(rock(rnd, 0.36), P(0.95, 0.15)); at(rock(rnd, 0.2), P(1.45, 0.55)); at(rock(rnd, 0.13), P(-1.25, 0.8));
+      at(pine(rnd, 1.2, PINE_GREENS[0]), P(-1.15, -1.0)); at(pine(rnd, 0.85, PINE_GREENS[2]), P(-0.3, -1.55)); at(pine(rnd, 0.65, PINE_GREENS[1]), P(-1.85, -0.5)); at(bush(rnd, 0.7), P(0.45, -0.75)); at(tuft(rnd), P(0.45, 0.95)); break; }
+    case "s-runs": { const at = (o, xy, ry = 0) => { o.position.set(xy[0], o.position.y, xy[1]); o.rotation.y = ry; g.add(o); return o; };
+      { const st = stump(); st.scale.setScalar(1.45); at(st, P(0, 0.2)); }
+      { const sq = await animal("Squirrel", { length: 0.72 }); at(sq, P(-0.04, 0.12), face(-35)); sq.position.y = 0.385; }
+      { const l = logSeat(); at(l, P(-0.75, 0.62), face(-12)); }
+      at(pine(rnd, 1.1, PINE_GREENS[0]), P(0.95, -0.95)); at(bush(rnd, 0.7), P(1.35, 0.15)); at(rock(rnd, 0.16), P(-1.6, 1.0)); at(tuft(rnd), P(0.55, 0.85)); break; }
+    case "s-tour": { const at = (o, xy, ry = 0) => { o.position.set(xy[0], o.position.y, xy[1]); o.rotation.y = ry; g.add(o); return o; };
+      at(tent(M), P(-0.8, -0.3), face(-20)); at(await animal("Fox", { length: 1.15 }), P(0.55, 0.5), face(-15));
+      at(await animal("Lamb", { pack: "farm", length: 0.9 }), P(1.8, 0.2), face(-70)); at(tuft(rnd), P(1.05, 1.0)); at(pine(rnd, 0.9, PINE_GREENS[0]), P(1.2, -1.4)); break; }
+    default: {
+      const m = shot.match(/^pose-(Fox|Hare|HighlandCow)-(idle|walk|attack)-(-?\d+)$/);
+      if (m) { const pack = m[1] === "HighlandCow" ? "farm" : "animals"; const a = await animal(m[1], { pack, clip: m[2], frame: m[2] === "idle" ? 8 : m[2] === "walk" ? 6 : 10, length: 1 }); a.rotation.y = face(+m[3]); g.add(a); break; }
+      const f = shot.match(/^farm-(\w+)$/);
+      if (f) { const a = await animal(f[1], { pack: "farm", length: 1 }); a.rotation.y = face(-30); g.add(a); break; }
+      throw new Error("unknown shot " + shot);
+    }
+  }
+  return { g, ground };
+}
+
+async function render({ shot, night, w, h, dpr = 2, trim = true, pad = 10 }) {
+  const M = night ? NIGHT : DAY;
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true, premultipliedAlpha: false });
+  renderer.setPixelRatio(dpr); renderer.setSize(w, h);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = M.exposure;
+  renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.setClearColor(0x000000, 0);
+  document.body.appendChild(renderer.domElement);
+  const scene = new THREE.Scene();
+  const { g, ground } = await build(shot, M, night);
+  scene.add(g);
+  g.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(g, true), sphere = box.getBoundingSphere(new THREE.Sphere());
+  scene.add(new THREE.HemisphereLight(M.hemiSky, M.hemiGround, M.hemiIntensity));
+  const sun = new THREE.DirectionalLight(M.sunColor, M.sunIntensity);
+  sun.position.copy(sphere.center).add(new THREE.Vector3(...M.sunPosition));
+  sun.target.position.copy(sphere.center); scene.add(sun.target);
+  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+  const r = sphere.radius * 1.6;
+  Object.assign(sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r, near: 1, far: 60 });
+  sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.02;
+  scene.add(sun);
+  if (night && ground) { // standalone night pieces: moonlit fill + a soft camp-light key, so they don't go black
+    scene.add(new THREE.HemisphereLight("#3A4C85", "#0B1024", 0.7));
+    const moon = new THREE.DirectionalLight("#B8C6FF", 0.9); moon.position.copy(sphere.center).addScaledVector(DIR, 10).add(new THREE.Vector3(-6, 4, 0)); moon.target.position.copy(sphere.center); scene.add(moon, moon.target);
+    const key = new THREE.PointLight("#FF9E4A", 0.9, 0, 1.2); key.position.copy(sphere.center).add(new THREE.Vector3(1.8, 0.1, 1.4)); scene.add(key);
+  }
+  if (ground) {
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), new THREE.ShadowMaterial({ opacity: night ? 0.22 : 0.2 }));
+    plane.rotation.x = -Math.PI / 2; plane.position.y = box.min.y + 0.001; plane.receiveShadow = true; scene.add(plane);
+  }
+  const cam = new THREE.PerspectiveCamera(FOV, w / h, 0.1, 500);
+  const vf = THREE.MathUtils.degToRad(FOV), hf = 2 * Math.atan(Math.tan(vf / 2) * (w / h));
+  const dist = sphere.radius / Math.sin(Math.min(vf, hf) / 2) * 1.02;
+  cam.position.copy(sphere.center).addScaledVector(DIR, dist); cam.lookAt(sphere.center);
+  renderer.render(scene, cam);
+  // trim transparent edges
+  const src = renderer.domElement, W = src.width, H = src.height;
+  const c2 = document.createElement("canvas"); c2.width = W; c2.height = H;
+  const x2 = c2.getContext("2d"); x2.drawImage(src, 0, 0);
+  let out = c2;
+  if (trim) {
+    const d = x2.getImageData(0, 0, W, H).data; let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (d[(y * W + x) * 4 + 3] > 6) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    const p = pad * dpr; x0 = Math.max(0, x0 - p); y0 = Math.max(0, y0 - p); x1 = Math.min(W - 1, x1 + p); y1 = Math.min(H - 1, y1 + p);
+    // even dimensions so 1x is exact
+    let cw = x1 - x0 + 1, ch = y1 - y0 + 1; cw += cw % 2; ch += ch % 2;
+    out = document.createElement("canvas"); out.width = cw; out.height = ch;
+    out.getContext("2d").drawImage(c2, x0, y0, cw, ch, 0, 0, cw, ch);
+  }
+  const one = document.createElement("canvas"); one.width = out.width / 2; one.height = out.height / 2;
+  const o1 = one.getContext("2d"); o1.imageSmoothingQuality = "high"; o1.drawImage(out, 0, 0, one.width, one.height);
+  renderer.dispose();
+  return { at2: out, at1: one };
+}
+
+async function save(name, canvas, type, q) {
+  const url = canvas.toDataURL(type, q);
+  const res = await fetch(`/save/${name}`, { method: "POST", body: url });
+  return +(await res.text());
+}
+
+window.run = async (jobs) => {
+  const report = [];
+  for (const j of jobs) {
+    const t0 = performance.now();
+    const { at2, at1 } = await render(j);
+    const base = `${j.name || j.shot}-${j.night ? "night" : "day"}`;
+    const sizes = {
+      w: at1.width, h: at1.height,
+      webp2: await save(`${base}@2x.webp`, at2, "image/webp", j.q ?? 0.82),
+      webp1: await save(`${base}.webp`, at1, "image/webp", j.q ?? 0.82),
+      png2: await save(`${base}@2x.png`, at2, "image/png"),
+    };
+    report.push(`${base}: ${sizes.w}x${sizes.h} webp@2x=${(sizes.webp2 / 1024).toFixed(1)}KB webp@1x=${(sizes.webp1 / 1024).toFixed(1)}KB png@2x=${(sizes.png2 / 1024).toFixed(1)}KB (${Math.round(performance.now() - t0)}ms)`);
+    document.body.innerHTML = "";
+  }
+  return report.join("\n");
+};
+window.ready = true;
+</script></body></html>
