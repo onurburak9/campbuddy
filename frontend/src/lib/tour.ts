@@ -1,6 +1,7 @@
 import { driver, type DriveStep, type PopoverDOM } from "driver.js";
 import "driver.js/dist/driver.css";
 import "../styles/tour.css";
+import { ILLUSTRATION_DIR, ILLUSTRATION_MODES, illustrationFile, illustrationSpec } from "../components/ui/illustrationSet";
 
 const WELCOME_SEEN_KEY = "campbuddy:tour-seen:welcome";
 const WIZARD_SEEN_KEY = "campbuddy:tour-seen:wizard";
@@ -49,7 +50,40 @@ export function decoratePopover(popover: PopoverDOM, current: number, total: num
   queueMicrotask(() => popover.nextButton.focus());
 }
 
-function runTour(seenKey: string, steps: DriveStep[]): () => void {
+/**
+ * The welcome card's header: the fox and a lamb by the tent, as a day and a
+ * night picture. tour.css shows the one that matches the site's mode, so it
+ * follows a mode switch even mid-tour.
+ */
+export function welcomeHeader(): HTMLElement {
+  const head = document.createElement("div");
+  head.className = "cb-tour-hero";
+  head.setAttribute("aria-hidden", "true");
+  const { width, height } = illustrationSpec("tour");
+  const shown = 194;
+  for (const mode of ILLUSTRATION_MODES) {
+    const file = (scale: 1 | 2, ext: "webp" | "png") => `${ILLUSTRATION_DIR}/${illustrationFile("tour", mode, scale, ext)}`;
+    const picture = document.createElement("picture");
+    picture.className = mode;
+    const source = document.createElement("source");
+    source.type = "image/webp";
+    source.srcset = `${file(1, "webp")} 1x, ${file(2, "webp")} 2x`;
+    const img = document.createElement("img");
+    img.src = file(1, "png");
+    img.srcset = `${file(1, "png")} 1x, ${file(2, "png")} 2x`;
+    img.alt = "";
+    img.width = shown;
+    img.height = Math.round((shown * height) / width);
+    img.draggable = false;
+    picture.append(source, img);
+    head.appendChild(picture);
+  }
+  return head;
+}
+
+const COUNT_WORDS = ["No", "One", "Two", "Three", "Four", "Five", "Six"];
+
+function runTour(seenKey: string, steps: DriveStep[], decorate?: (popover: PopoverDOM, index: number) => void): () => void {
   const instance = driver({
     showProgress: true,
     progressText: "{{current}} of {{total}}",
@@ -61,8 +95,11 @@ function runTour(seenKey: string, steps: DriveStep[]): () => void {
     stagePadding: 6,
     stageRadius: 16,
     popoverOffset: 14,
-    onPopoverRender: (popover, { state }) =>
-      decoratePopover(popover, state.activeIndex ?? 0, steps.length, () => instance.destroy()),
+    onPopoverRender: (popover, { state }) => {
+      const index = state.activeIndex ?? 0;
+      decoratePopover(popover, index, steps.length, () => instance.destroy());
+      decorate?.(popover, index);
+    },
     onDestroyed: () => localStorage.setItem(seenKey, "1"),
     steps,
   });
@@ -71,7 +108,7 @@ function runTour(seenKey: string, steps: DriveStep[]): () => void {
 }
 
 export function startWelcomeTour(): () => void {
-  return runTour(WELCOME_SEEN_KEY, [
+  const stops: DriveStep[] = [
     {
       element: '[data-tour="scans-list"]',
       popover: {
@@ -94,7 +131,17 @@ export function startWelcomeTour(): () => void {
         description: "Choose email, Telegram or both. We'll tell you the moment a site opens, and you book it yourself.",
       },
     },
-  ]);
+  ];
+  // A first card with no element, so it sits in the middle of the page, under a picture.
+  const welcome: DriveStep = {
+    popover: {
+      title: "Welcome to camp.",
+      description: `${COUNT_WORDS[stops.length]} quick stops and you'll know your way around.`,
+    },
+  };
+  return runTour(WELCOME_SEEN_KEY, [welcome, ...stops], (popover, index) => {
+    if (index === 0) popover.wrapper.insertBefore(welcomeHeader(), popover.wrapper.firstChild);
+  });
 }
 
 export function startWizardProviderTour(): () => void {

@@ -143,3 +143,11 @@ export function useMode(): ModeCtx {
   if (!ctx) throw new Error("useMode must be used within ModeProvider");
   return ctx;
 }
+
+/**
+ * Just the current mode, for things that only read it, such as picking a day
+ * or night picture. Outside a ModeProvider (some component tests) it's day.
+ */
+export function useCurrentMode(): Mode {
+  return useContext(Ctx)?.mode ?? "day";
+}

@@ -47,9 +47,9 @@ test.describe("scan deep links", () => {
     await expect(page.locator('[aria-current="page"]')).toHaveCount(0);
   });
 
-  test("an unknown scan id shows Scan not found with a way back", async ({ page }) => {
+  test("an unknown scan id shows the not-found state with a way back", async ({ page }) => {
     await page.goto("/scans/999/results");
-    await expect(page.getByRole("heading", { name: "Scan not found" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "This scan wandered off." })).toBeVisible();
     await page.getByRole("link", { name: /back to your scans/i }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
   });

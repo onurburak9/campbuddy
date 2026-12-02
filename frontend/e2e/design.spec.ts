@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Route } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
   // A logged-out visitor: the rules page is public.
@@ -49,6 +49,31 @@ test("the mode switch follows the device until someone picks", async ({ page }) 
   await page.getByRole("group", { name: "Mode" }).getByRole("button", { name: "Day" }).click();
   await expect(html).toHaveAttribute("data-mode", "day");
   await expect(root).toHaveCSS("background-color", "rgb(238, 245, 250)");
+});
+
+test("every illustration holds its space before it loads, then loads", async ({ page }) => {
+  // Hold the pictures back, so each box is measured before its file arrives.
+  const held: Route[] = [];
+  await page.route("**/illustrations/**", (route) => void held.push(route));
+  await page.goto("/design", { waitUntil: "domcontentloaded" });
+  const lists = ["Scenes", "Cast and props"].map((name) => page.getByRole("list", { name }));
+  await expect(lists[1]).toBeAttached();
+  for (const list of lists) {
+    for (const img of await list.getByRole("img").all()) {
+      // Without a box of its own a lazy image shifts the page when it lands, or never loads at all.
+      const box = await img.boundingBox();
+      expect(box?.width ?? 0, (await img.getAttribute("alt")) ?? "").toBeGreaterThan(0);
+      expect(box?.height ?? 0, (await img.getAttribute("alt")) ?? "").toBeGreaterThan(0);
+    }
+  }
+  await page.unroute("**/illustrations/**");
+  for (const route of held) await route.continue();
+  for (const list of lists) {
+    for (const img of await list.getByRole("img").all()) {
+      await img.scrollIntoViewIfNeeded();
+      await expect.poll(() => img.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0)).toBe(true);
+    }
+  }
 });
 
 test.describe("on a phone", () => {

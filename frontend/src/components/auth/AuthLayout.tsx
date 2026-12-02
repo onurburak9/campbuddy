@@ -8,20 +8,25 @@ import ridgeUrl from "../../assets/sky/ridge.svg";
 import sunUrl from "../../assets/sky/sun.svg";
 import moonUrl from "../../assets/sky/moon.svg";
 
+/** Each auth page has its own scene on the ridge. */
+export type AuthScene = "login" | "signup" | "reset";
+
 interface AuthLayoutProps {
   children?: ReactNode;
   /** While the session check is out: the same sky and top bar, with a spinner in place of the card. */
   loading?: boolean;
+  /** The illustration on the ridge: log in, sign up, or both password pages. */
+  scene?: AuthScene;
 }
 
 /**
  * Log in, register and the password pages: the landing page's sky, with a
- * frosted card in the middle and a low-poly ridge with a small camp (rendered
- * illustrations: pines, tent, campfire, a fox) along the bottom.
+ * frosted card in the middle and a low-poly ridge along the bottom, with the
+ * page's rendered scene standing on it, right of the card.
  * Day and night are the site-wide mode (ModeContext), set on <html>.
  * Mockup: docs/design/app-mockups.html ("Log in").
  */
-export function AuthLayout({ children, loading = false }: AuthLayoutProps) {
+export function AuthLayout({ children, loading = false, scene = "login" }: AuthLayoutProps) {
   const night = useMode().mode === "night";
   return (
     <div
@@ -34,7 +39,12 @@ export function AuthLayout({ children, loading = false }: AuthLayoutProps) {
         aria-hidden="true"
         className="pointer-events-none absolute inset-x-0 bottom-0 h-[170px] w-full select-none object-cover object-bottom md:h-[230px]"
       />
-      <Camp night={night} />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-1 right-[4%] select-none md:bottom-[34px] md:left-[calc(50%_+_150px)] md:right-auto"
+      >
+        <Illustration name={scene} width={240} loading="eager" className="h-auto w-[140px] md:w-[230px]" />
+      </div>
       <LandingNav toggle />
       <main className="relative z-10 flex flex-1 items-center justify-center px-4 pb-[130px] pt-2 md:pb-[90px]">
         {loading ? (
@@ -59,34 +69,6 @@ function SkyOrb({ night }: { night: boolean }) {
     >
       <img src={sunUrl} alt="" className={cn(orb, night ? "opacity-0" : "opacity-100")} />
       <img src={moonUrl} alt="" className={cn(orb, night ? "opacity-100" : "opacity-0")} />
-    </div>
-  );
-}
-
-/**
- * The camp on the ridge, and a few birds in the sky. The pictures are lit for
- * day, so at night they're dimmed and cooled to sit in the dark, all but the
- * campfire, which keeps its glow.
- */
-function Camp({ night }: { night: boolean }) {
-  const dim = cn("transition-[filter] duration-[900ms]", night && "brightness-[.55] saturate-[.75] hue-rotate-[8deg]");
-  return (
-    <div aria-hidden="true" className="pointer-events-none select-none">
-      <div className="absolute bottom-1 left-1/2 flex -translate-x-1/2 items-end gap-0 md:bottom-2">
-        <Illustration name="pines" width={150} className={cn("-mr-6 h-auto w-[96px] md:w-[150px]", dim)} />
-        <Illustration name="tent" width={130} className={cn("h-auto w-[84px] md:w-[130px]", dim)} />
-        <Illustration
-          name="campfire"
-          width={70}
-          className={cn("-ml-1 h-auto w-[46px] md:w-[70px]", night && "drop-shadow-[0_0_14px_rgba(255,154,61,0.55)]")}
-        />
-        <Illustration name="fox" width={78} className={cn("ml-2 h-auto w-[52px] md:w-[78px]", dim)} />
-      </div>
-      <Illustration
-        name="birds"
-        width={150}
-        className={cn("absolute left-[8%] top-[22%] hidden h-auto w-[150px] opacity-80 md:block", dim)}
-      />
     </div>
   );
 }
