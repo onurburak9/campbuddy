@@ -8,6 +8,7 @@ from db.session import get_db
 from core.availability import active_windows, check_availability
 from core.booking import attempt_cart_add_batch, sidecar_healthy
 from core.crypto import decrypt_password
+from core.site_fit import SiteFit, fit_reasons, judge_site, sort_key
 from core.events import (
     REASON_NO_CREDENTIALS,
     REASON_OVER_CAP,
@@ -94,6 +95,8 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
     # Rows already picked up this run. A key repeated within this run's sites
     # finds its row available and unnotified, and must not be retried as well.
     queued: set[int] = set()
+    # How well each queued row fits the scan's site preferences (if any).
+    fits: dict[int, SiteFit] = {}
     with get_db(session_factory) as db:
         for site in sites:
             booking_date = _as_date(site.booking_date)
@@ -166,12 +169,16 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
                 db.add(result)
                 db.flush()
             queued.add(result.id)
+            fit = judge_site(site, scan.site_preferences) if scan.site_preferences else None
+            if fit is not None:
+                fits[result.id] = fit
             payload = NotificationPayload(
                 facility_name=site.facility_name, site_name=site.campsite_site_name,
                 campsite_type=site.campsite_type, booking_date=booking_date,
                 booking_end_date=booking_end_date, booking_url=site.booking_url,
                 cart_added=False, nights=scan.nights,
                 recreation_area=site.recreation_area,
+                fit_reasons=fit_reasons(fit) if fit else [],
             )
             if retry:
                 retry_items.append((result.id, payload))
@@ -182,6 +189,13 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
                  "check_in": booking_date.strftime("%m-%d-%Y"),
                  "check_out": booking_end_date.strftime("%m-%d-%Y")},
             ))
+
+    # Best fit first: the alert lists these sites first, and when cart-add
+    # is capped, the sites that fit best are the ones held. Sites that miss
+    # a "must" are still alerted, just last. Ties keep camply's order.
+    if fits:
+        new_items.sort(key=lambda item: sort_key(fits[item[0]]))
+        retry_items.sort(key=lambda item: sort_key(fits[item[0]]))
 
     # Availability lifecycle: bump last_seen for keys present this run,
     # flip previously-available keys that dropped out to unavailable.

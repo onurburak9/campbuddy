@@ -14,6 +14,9 @@ scans:
         end_date: "2026-07-18"
     nights: 2
     # equipment_types: [tent, rv]   # optional; one or more of tent, rv, trailer, vehicle, horse — omit for no filter
+    # site_preferences:              # optional, Recreation.gov only; each "must" or "nice"
+    #   shade: must                  # keys: shade, water, level, drive_in, pets, electric
+    #   water: nice                  # alerts say what each site has, and list the best fit first
     notify_via_email: true
     notify_via_telegram: false
     notify_on_new_only: true

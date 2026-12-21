@@ -3,7 +3,7 @@
 Sending lives in core.notifier; this module only composes content.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Optional
 
@@ -24,6 +24,9 @@ class NotificationPayload:
     cart_added: bool
     nights: int
     recreation_area: Optional[str] = None
+    # "Has full shade and lakefront" / "Missing drive-in", from core.site_fit.
+    # Empty when the scan has no site preferences, so alerts look as before.
+    fit_reasons: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -183,10 +186,12 @@ def footer_text(scan: AlertScan, base_url: str) -> list[str]:
 
 def _site_card(p: NotificationPayload, badge_html: str = "", button_label: str = BOOK_BUTTON) -> str:
     type_html = para(esc(_type_label(p)), muted=True, margin="2px 0 0") if p.campsite_type else ""
+    fit_html = "".join(para(esc(line), size=13, margin="4px 0 0") for line in p.fit_reasons)
     return card(
         badge_html
         + para(f"Site {esc(p.site_name)}", size=18, weight=600)
         + type_html
+        + fit_html
         + chip(esc(format_stay(p.booking_date, p.booking_end_date)), esc(nights_label(p.nights)))
         + button(site_link(p), button_label)
         + para(
@@ -201,6 +206,7 @@ def _site_text(p: NotificationPayload, status: str = "", button_label: str = "Bo
     lines = [status] if status else []
     return lines + [
         head,
+        *p.fit_reasons,
         f"{format_stay(p.booking_date, p.booking_end_date)} · {nights_label(p.nights)}",
         f"Dates: {_mdy(p.booking_date)} – {_mdy(p.booking_end_date)}",
         button_label,
@@ -276,7 +282,8 @@ TELEGRAM_CLOSING = "👉 Open the link and press Add to Cart now. Cancelled site
 
 def _telegram_site_line(p: NotificationPayload) -> str:
     mark = "✅ " if p.cart_added else ""
-    return f"{mark}Site {p.site_name} · {_day(p.booking_date)} – {_day(p.booking_end_date)} ({nights_label(p.nights)})"
+    line = f"{mark}Site {p.site_name} · {_day(p.booking_date)} – {_day(p.booking_end_date)} ({nights_label(p.nights)})"
+    return line + "".join(f"\n{r}" for r in p.fit_reasons)
 
 
 def _telegram_blocks(payloads: list[NotificationPayload]) -> list[str]:

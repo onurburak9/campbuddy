@@ -130,6 +130,9 @@ class Scan(Base):
     days_of_week: Mapped[Optional[list[int]]] = mapped_column(JSON, nullable=True)
     weekends_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     equipment_types: Mapped[Optional[list[str]]] = mapped_column(JSON, nullable=True)
+    # What the camper cares about in a site, e.g. {"shade": "must", "water": "nice"}.
+    # Keys and strengths are defined in core.site_fit. Null = no preferences.
+    site_preferences: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
     notify_via_email: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     notify_via_telegram: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     notify_on_new_only: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)

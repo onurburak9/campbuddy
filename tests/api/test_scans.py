@@ -524,3 +524,32 @@ def test_single_scan_endpoints_include_last_run_at(auth_client):
     assert client.patch(f"/api/v1/scans/{scan_id}", json={"nights": 2}).json()["last_run_at"] == expected
     assert client.post(f"/api/v1/scans/{scan_id}/pause").json()["last_run_at"] == expected
     assert client.post(f"/api/v1/scans/{scan_id}/resume").json()["last_run_at"] == expected
+
+
+def test_create_scan_accepts_site_preferences(auth_client):
+    client, _ = auth_client
+    prefs = {"shade": "must", "water": "nice"}
+    resp = client.post("/api/v1/scans", json={"search_windows": WINDOWS, "site_preferences": prefs})
+    assert resp.status_code == 201
+    assert resp.json()["site_preferences"] == prefs
+
+
+def test_create_scan_defaults_site_preferences_to_null(auth_client):
+    client, _ = auth_client
+    resp = client.post("/api/v1/scans", json={"search_windows": WINDOWS})
+    assert resp.json()["site_preferences"] is None
+
+
+@pytest.mark.parametrize("prefs", [{"hot_tub": "must"}, {"shade": "maybe"}])
+def test_create_scan_rejects_invalid_site_preferences(auth_client, prefs):
+    client, _ = auth_client
+    resp = client.post("/api/v1/scans", json={"search_windows": WINDOWS, "site_preferences": prefs})
+    assert resp.status_code == 422
+
+
+def test_update_scan_changes_site_preferences(auth_client):
+    client, info = auth_client
+    scan_id = _make_scan(info["id"])
+    resp = client.patch(f"/api/v1/scans/{scan_id}", json={"site_preferences": {"pets": "must"}})
+    assert resp.status_code == 200
+    assert resp.json()["site_preferences"] == {"pets": "must"}
