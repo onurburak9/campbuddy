@@ -357,3 +357,23 @@ def test_rv_acronym_kept_in_site_type():
     assert "RV electric" in parts.text
     assert "Rv electric" not in parts.html
     assert "Standard nonelectric" in availability_email([_p()], SCAN, BASE).text
+
+
+# --- site-fit reasons -----------------------------------------------------------
+
+FIT = ["Has: full shade, lakefront", "No: drive-in parking (walk-in site)"]
+
+
+def test_fit_reasons_show_in_email_and_telegram():
+    p = _p()
+    p.fit_reasons = FIT
+    email = availability_email([p], SCAN, BASE)
+    for body in (email.html, email.text):
+        assert all(line in body for line in FIT)
+    assert "\n".join(FIT) in availability_telegram([p], SCAN, BASE)
+
+
+def test_no_fit_reasons_add_nothing():
+    email = availability_email([_p()], SCAN, BASE)
+    for body in (email.html, email.text, availability_telegram([_p()], SCAN, BASE)):
+        assert "Has: " not in body and "No: " not in body

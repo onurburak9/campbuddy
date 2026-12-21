@@ -861,3 +861,65 @@ def test_failures_without_a_login_detail_omit_the_field(factory, scan_id, settin
     _autobook_run(factory, scan_id, settings, mocker, [make_site()], [DISABLED])
     line = next(r.message for r in caplog.records if "event=cart_add" in r.message)
     assert "login_detail" not in line
+
+
+# --- site preferences (core.site_fit) -----------------------------------------
+
+def _set_prefs(factory, scan_id, prefs):
+    with factory() as db:
+        db.query(Scan).filter(Scan.id == scan_id).update({"site_preferences": prefs})
+        db.commit()
+
+
+def _site_with(campsite_id, **attrs):
+    site = make_site(campsite_id=campsite_id)
+    site.campsite_attributes = [
+        {"attribute_name": name, "attribute_value": value} for name, value in attrs.items()
+    ]
+    return site
+
+
+def test_no_site_preferences_leaves_alerts_unchanged(factory, scan_id, settings, mocker):
+    mocker.patch("core.runner.check_availability",
+                 return_value=[_site_with("1", Shade="Full")])
+    notify = mocker.patch("core.runner.notify_available")
+    run_scan(scan_id, factory, settings)
+    payloads = notify.call_args.args[1]
+    assert payloads[0].fit_reasons == []
+
+
+def test_site_preferences_add_reasons_and_put_best_fit_first(factory, scan_id, settings, mocker):
+    _set_prefs(factory, scan_id, {"shade": "must", "water": "nice", "level": "nice"})
+    mocker.patch("core.runner.check_availability", return_value=[
+        _site_with("sunny", Shade="No", **{"Proximity to Water": "Lakefront"}),
+        _site_with("unknown"),
+        _site_with("shady", Shade="Yes", **{"Proximity to Water": "N/A"}),
+        _site_with("best", Shade="Yes", **{"Proximity to Water": "Riverfront", "Driveway Grade": "Slight"}),
+    ])
+    notify = mocker.patch("core.runner.notify_available")
+    run_scan(scan_id, factory, settings)
+    payloads = notify.call_args.args[1]
+    assert [p.booking_url.rsplit("/", 1)[1] for p in payloads] == ["best", "shady", "unknown", "sunny"]
+    assert payloads[0].fit_reasons == ["Has: shade, riverfront, nearly level driveway"]
+    assert payloads[2].fit_reasons == []
+    assert payloads[3].fit_reasons == ["Has: lakefront", "No: shade"]
+
+
+def test_cart_cap_holds_the_best_fitting_sites(factory, scan_id, settings, mocker):
+    settings.cart_add_max_sites = 1
+    _enable_autobook(factory, scan_id)
+    _set_prefs(factory, scan_id, {"pets": "must"})
+    mocker.patch("core.runner.check_availability", return_value=[
+        _site_with("nopets", **{"Pets Allowed": "No"}),
+        _site_with("pets", **{"Pets Allowed": "Yes"}),
+    ])
+    mocker.patch("core.runner.sidecar_healthy", return_value=True)
+    mocker.patch("core.runner.decrypt_password", return_value="plaintext")
+    mocker.patch("core.runner.notify_available")
+    mocker.patch("core.runner.notify_cart_results")
+    batch = mocker.patch("core.runner.attempt_cart_add_batch",
+                         return_value=[{"success": True, "error": None}])
+    run_scan(scan_id, factory, settings)
+    carted = batch.call_args.args[0]
+    assert len(carted) == 1
+    assert carted[0]["booking_url"].endswith("/pets")

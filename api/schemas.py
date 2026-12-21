@@ -1,9 +1,22 @@
-from typing import Optional, List
+from typing import Dict, Optional, List
 from datetime import date, datetime
 from pydantic import BaseModel, Field, validator
 from db.models import ScanStatus, ScanOutcome
 from core.availability import EQUIPMENT_TYPES
+from core.site_fit import PREFERENCE_KEYS
 import re
+
+
+def _check_site_preferences(v):
+    """{"shade": "must", "water": "nice"}: known keys only, strength must/nice."""
+    if v is None:
+        return v
+    for key, strength in v.items():
+        if key not in PREFERENCE_KEYS:
+            raise ValueError(f"Unknown site preference: {key}. Must be one of: {sorted(PREFERENCE_KEYS)}")
+        if strength not in ("must", "nice"):
+            raise ValueError(f"site_preferences[{key}] must be 'must' or 'nice'")
+    return v or None
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -97,6 +110,7 @@ class ScanCreate(BaseModel):
     days_of_week: Optional[List[int]] = None
     weekends_only: bool = False
     equipment_types: Optional[List[str]] = None
+    site_preferences: Optional[Dict[str, str]] = None
     notify_via_email: bool = True
     notify_via_telegram: bool = False
     notify_on_new_only: bool = True
@@ -120,6 +134,10 @@ class ScanCreate(BaseModel):
             raise ValueError(f"Unknown equipment_type: {v}. Must be one of: {sorted(EQUIPMENT_TYPES)}")
         return v
 
+    @validator("site_preferences")
+    def valid_site_preferences(cls, v):
+        return _check_site_preferences(v)
+
 
 class ScanUpdate(BaseModel):
     name: Optional[str] = None
@@ -132,6 +150,7 @@ class ScanUpdate(BaseModel):
     days_of_week: Optional[List[int]] = None
     weekends_only: Optional[bool] = None
     equipment_types: Optional[List[str]] = None
+    site_preferences: Optional[Dict[str, str]] = None
     notify_via_email: Optional[bool] = None
     notify_via_telegram: Optional[bool] = None
     notify_on_new_only: Optional[bool] = None
@@ -155,6 +174,10 @@ class ScanUpdate(BaseModel):
             raise ValueError(f"Unknown equipment_type: {v}. Must be one of: {sorted(EQUIPMENT_TYPES)}")
         return v
 
+    @validator("site_preferences")
+    def valid_site_preferences(cls, v):
+        return _check_site_preferences(v)
+
 
 class ScanResponse(BaseModel):
     id: int
@@ -171,6 +194,7 @@ class ScanResponse(BaseModel):
     days_of_week: Optional[List[int]]
     weekends_only: bool
     equipment_types: Optional[List[str]]
+    site_preferences: Optional[Dict[str, str]] = None
     notify_via_email: bool
     notify_via_telegram: bool
     notify_on_new_only: bool
