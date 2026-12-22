@@ -14,12 +14,15 @@ This module caches the two camply calls that hit Recreation.gov for a search:
   which `get_internal_campsites` calls once per campground.
 
 Rules:
-- A scan only uses an entry younger than its own polling interval, capped at
-  FRESHNESS_CAP_S (the shortest interval a scan can have). A 1-minute scan never
-  sees data older than a minute.
+- A scan only uses an entry younger than half its own polling interval, capped
+  at FRESHNESS_CAP_S. Half, because an entry's age counts from the end of the
+  fetch: with the full interval, a 60 s scan would find its own 58 s-old result
+  on the next run and really poll every 2 minutes.
 - Single flight: the first scan to miss fetches; concurrent scans wanting the
   same key wait for that result instead of fetching too (APScheduler runs scans
-  on a thread pool).
+  on a thread pool). They wait at most WAIT_CAP_S, then fetch for themselves:
+  camply's availability retry can back off for many minutes, and one scan's
+  backoff must not hold up the others.
 - Failures are never cached; the next scan fetches again.
 - Each scan gets its own copy, so in-place processing can't leak between scans.
 
@@ -40,8 +43,10 @@ from core.events import logfmt
 logger = logging.getLogger(__name__)
 
 EVENT = "availability_fetch"
-# The shortest polling interval a scan can have (ScanCreate: polling_interval >= 60).
+# No scan uses a shared entry older than this, however long its interval.
 FRESHNESS_CAP_S = 60.0
+# How long a scan waits for another scan's fetch of the same key.
+WAIT_CAP_S = 30.0
 
 
 @dataclass
@@ -53,8 +58,9 @@ class _Entry:
 class FetchCache:
     """In-memory, per-process cache with per-key single flight."""
 
-    def __init__(self, clock: Callable[[], float] = time.monotonic):
+    def __init__(self, clock: Callable[[], float] = time.monotonic, wait_cap: float = WAIT_CAP_S):
         self._clock = clock
+        self._wait_cap = wait_cap
         self._entries: dict[Hashable, _Entry] = {}
         self._locks: dict[Hashable, threading.Lock] = {}
         self._guard = threading.Lock()
@@ -67,11 +73,13 @@ class FetchCache:
         """Return (value, status) where status is "hit", "wait" or "miss".
 
         "wait" means another scan was fetching this key and we used its result.
+        If that fetch outlasts the wait cap, we fetch without the lock ("miss").
         """
         lock = self._lock_for(key)
-        waited = not lock.acquire(blocking=False)
+        acquired = lock.acquire(blocking=False)
+        waited = not acquired
         if waited:
-            lock.acquire()
+            acquired = lock.acquire(timeout=self._wait_cap)
         try:
             entry = self._entries.get(key)
             if entry is not None and self._clock() - entry.fetched_at <= max_age:
@@ -85,7 +93,8 @@ class FetchCache:
             self._prune()
             return value, "miss"
         finally:
-            lock.release()
+            if acquired:
+                lock.release()
 
     def _prune(self) -> None:
         horizon = self._clock() - FRESHNESS_CAP_S * 2
@@ -104,7 +113,7 @@ DEFAULT_CACHE = FetchCache()
 def max_age_for(polling_interval: Any) -> float:
     """How old a shared entry this scan may use."""
     if isinstance(polling_interval, (int, float)) and not isinstance(polling_interval, bool) and polling_interval > 0:
-        return min(float(polling_interval), FRESHNESS_CAP_S)
+        return min(polling_interval / 2, FRESHNESS_CAP_S)
     return FRESHNESS_CAP_S
 
 
@@ -113,7 +122,8 @@ def attach(search: Any, *, scan_id: Any, polling_interval: Any, cache: FetchCach
 
     Wraps the two fetch methods on this search's own provider instance, so
     nothing global is patched. Returns False (and does nothing) for anything
-    that isn't a Recreation.gov provider, e.g. a mocked search in tests.
+    that isn't a Recreation.gov provider, e.g. a mocked search in tests, or if
+    camply no longer has these methods: the scan then runs unshared.
     """
     finder = getattr(search, "campsite_finder", None)
     if not isinstance(finder, RecreationDotGovBase):
@@ -121,8 +131,11 @@ def attach(search: Any, *, scan_id: Any, polling_interval: Any, cache: FetchCach
     store = cache or DEFAULT_CACHE
     provider = type(finder).__name__
     max_age = max_age_for(polling_interval)
-    original_availability = finder.get_recdotgov_data
-    original_metadata = finder.paginate_recdotgov_campsites
+    original_availability = getattr(finder, "get_recdotgov_data", None)
+    original_metadata = getattr(finder, "paginate_recdotgov_campsites", None)
+    if original_availability is None or original_metadata is None:
+        logger.warning("Scan %s: camply's fetch methods changed, not sharing Recreation.gov fetches", scan_id)
+        return False
 
     def cached(kind: str, key: tuple, fetch: Callable[[], Any], **fields) -> Any:
         started = time.monotonic()

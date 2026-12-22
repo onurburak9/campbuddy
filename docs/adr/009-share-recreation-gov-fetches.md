@@ -26,10 +26,15 @@ Cache the two camply calls that reach Recreation.gov, below
 | `get_recdotgov_data(campground_id, month)`: month availability, parsed JSON, after camply's own retries | `("availability", provider, campground_id, "YYYY-MM")` |
 | `paginate_recdotgov_campsites(facility_id)`: campsite metadata, once per campground | `("metadata", provider, campground_id, equipment)` |
 
-- **Freshness.** A scan uses an entry only if it is younger than its own
-  `polling_interval`, capped at 60 s, the shortest allowed interval.
+- **Freshness.** A scan uses an entry only if it is younger than half its own
+  `polling_interval`, capped at 60 s. An entry's age counts from the end of the
+  fetch, so with the full interval a 60 s scan would reuse its own 58 s-old
+  result on the next run and really check every 2 minutes.
 - **Single flight.** A per-key lock makes concurrent scans (APScheduler's
-  thread pool) wait for the in-flight fetch instead of duplicating it.
+  thread pool) wait for the in-flight fetch instead of duplicating it. They
+  wait at most 30 s, then fetch for themselves. camply retries a failing
+  availability request for up to 100 minutes, sleeping up to 30 minutes between
+  attempts, and one scan's backoff must not hold up the others.
 - **Failures are never cached.** The next scan fetches again.
 - **Each scan receives a deep copy,** so in-place processing can't leak
   between scans.
@@ -43,8 +48,8 @@ Cache the two camply calls that reach Recreation.gov, below
 1. **Wrap camply's request methods (chosen).** The least change to how we
    search. The cost is that we depend on two camply method names
    (`get_recdotgov_data`, `paginate_recdotgov_campsites`) in a version pinned
-   at 0.34.1 (ADR 005). If camply renames them, the wrapper stops applying.
-   Scans then behave as before, unshared, and `availability_fetch` events
+   at 0.34.1 (ADR 005). If camply renames them, `attach` logs a
+   warning and scans run as before, unshared. `availability_fetch` events
    disappear, which shows up in Grafana.
 2. **Group scans by campground into one job,** fetching once and fanning out.
    It shares more, but it changes scheduling, run records and per-scan

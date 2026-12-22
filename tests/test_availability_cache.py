@@ -129,9 +129,58 @@ def test_stale_entries_are_pruned(fresh_cache):
     assert "old" not in fresh_cache.cache._entries
 
 
-def test_freshness_is_capped_at_the_shortest_scan_interval():
+def test_a_waiter_gives_up_on_a_stuck_fetch_and_gets_its_own_data():
+    """camply can back off for minutes inside one fetch; other scans must not
+    wait that out. The stuck scan still finishes and releases its lock."""
+    cache = FetchCache(wait_cap=0.05)
+    started, release = threading.Event(), threading.Event()
+
+    def stuck_fetch():
+        started.set()
+        release.wait(5)
+        return "late"
+
+    results = []
+    holder = threading.Thread(target=lambda: results.append(cache.get_or_fetch("k", 60, stuck_fetch)))
+    holder.start()
+    try:
+        assert started.wait(5)
+        assert cache.get_or_fetch("k", 60, lambda: "own") == ("own", "miss")
+        # The result is shared: the next waiter to give up doesn't fetch again.
+        assert cache.get_or_fetch("k", 60, lambda: "again") == ("own", "wait")
+        assert holder.is_alive()
+    finally:
+        release.set()
+        holder.join(5)
+    assert results == [("late", "miss")]
+    assert cache.get_or_fetch("k", 60, lambda: "x") == ("late", "hit")
+
+
+def test_a_waiter_that_gave_up_and_failed_leaves_the_holders_lock_alone():
+    cache = FetchCache(wait_cap=0.05)
+    started, release = threading.Event(), threading.Event()
+    holder = threading.Thread(
+        target=lambda: cache.get_or_fetch("k", 60, lambda: (started.set(), release.wait(5))))
+    holder.start()
+    try:
+        assert started.wait(5)
+
+        def failing():
+            raise RuntimeError("Recreation.gov 503")
+
+        with pytest.raises(RuntimeError, match="503"):
+            cache.get_or_fetch("k", 60, failing)
+        assert cache._locks["k"].locked()
+    finally:
+        release.set()
+        holder.join(5)
+    assert not cache._locks["k"].locked()
+
+
+def test_freshness_is_half_the_interval_up_to_the_cap():
     assert availability_cache.max_age_for(300) == FRESHNESS_CAP_S
-    assert availability_cache.max_age_for(45) == 45
+    assert availability_cache.max_age_for(120) == FRESHNESS_CAP_S
+    assert availability_cache.max_age_for(60) == 30
     assert availability_cache.max_age_for(None) == FRESHNESS_CAP_S
 
 
@@ -201,6 +250,17 @@ def test_a_scan_after_the_freshness_window_fetches_again(recgov, fresh_cache):
     assert len(recgov["metadata"]) == 2
 
 
+def test_a_lone_60s_scan_fetches_on_every_run(recgov, fresh_cache):
+    """A fetch that ends 2s into the run is 58s old at the next one. Reusing it
+    would make a 1-minute scan check every 2 minutes."""
+    start = fresh_cache.clock.now
+    for run in range(3):
+        fresh_cache.clock.now = start + run * 60 + (2 if run == 0 else 0)
+        check_availability(scan(1, polling_interval=60))
+    assert len(recgov["availability"]) == 3
+    assert len(recgov["metadata"]) == 3
+
+
 def test_different_campgrounds_are_not_shared(recgov, mocker):
     check_availability(scan(1))
     mocker.patch.object(
@@ -247,6 +307,14 @@ def test_a_mocked_provider_is_left_alone(mocker):
     from core.availability_cache import attach
     assert attach(MagicMock(), scan_id=1, polling_interval=300) is False
 
+
+def test_a_renamed_camply_method_turns_sharing_off_instead_of_failing_the_scan(mocker, caplog):
+    finder = RecreationDotGov()
+    mocker.patch.object(RecreationDotGov, "get_recdotgov_data", None)
+    search = SimpleNamespace(campsite_finder=finder)
+    assert availability_cache.attach(search, scan_id=1, polling_interval=300) is False
+    assert "not sharing" in caplog.text
+    assert "paginate_recdotgov_campsites" not in vars(finder)
 
 
 def test_a_write_during_pruning_waits_instead_of_breaking_the_iteration():

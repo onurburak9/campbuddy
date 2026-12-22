@@ -139,7 +139,7 @@ event=availability_fetch provider=RecreationDotGov kind=metadata cache=wait dura
 | Field | Notes |
 |-------|-------|
 | `kind` | `availability` (one month) or `metadata` (the campground's campsite list) |
-| `cache` | `miss`: fetched from Recreation.gov. `hit`: reused an entry younger than this scan's interval (60 s max). `wait`: another scan was fetching the same key, and this one used its result |
+| `cache` | `miss`: fetched from Recreation.gov. `hit`: reused an entry younger than half this scan's interval (60 s max). `wait`: another scan was fetching the same key, and this one used its result. After 30 s it stops waiting and fetches for itself, which logs `miss` with a `duration_ms` over 30000 |
 | `duration_ms` | the fetch time on a miss, the wait on a wait, ~0 on a hit |
 
 Failed fetches are never cached, and they raise as before, so they show up
@@ -162,7 +162,8 @@ sum by (kind) (count_over_time(
 
 No `availability_fetch` lines at all while scans are running means the
 wrapper isn't applying. The likely cause is that camply's method names
-changed; see the ADR.
+changed, which also logs a "not sharing Recreation.gov fetches" warning; see
+the ADR.
 
 ## Sign-in outcomes
 
