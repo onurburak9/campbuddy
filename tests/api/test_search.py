@@ -60,9 +60,10 @@ def test_campgrounds_by_rec_area_ids(auth_client):
 
 def test_campgrounds_resolve_happy_path(auth_client):
     client, _ = auth_client
-    with patch("api.routes.search.search_svc.resolve_campgrounds", return_value=[{"id": 1, "name": "Upper Pines", "recreation_area": "Yosemite", "recreation_area_id": 2991}]):
+    with patch("api.routes.search.search_svc.resolve_campgrounds", return_value=[{"id": 1, "name": "Upper Pines", "recreation_area": "Yosemite", "recreation_area_id": 2991, "latitude": 37.7361, "longitude": -119.5625}]):
         resp = client.get("/api/v1/search/campgrounds/resolve", params={"ids": [1]})
     assert resp.status_code == 200
+    assert (resp.json()[0]["latitude"], resp.json()[0]["longitude"]) == (37.7361, -119.5625)
 
 
 def test_campsites_requires_campground_ids(auth_client):
@@ -88,8 +89,8 @@ def test_campsites_resolve_happy_path(auth_client):
 
 COVERAGE = [{
     "rec_area_id": 1076,
-    "covered": [{"id": 232254, "name": "Pinecrest"}],
-    "not_monitored": [{"id": 245558, "name": "Dardanelle Campground", "reason": "not_reservable"}],
+    "covered": [{"id": 232254, "name": "Pinecrest", "latitude": 38.19, "longitude": -119.99}],
+    "not_monitored": [{"id": 245558, "name": "Dardanelle Campground", "reason": "not_reservable", "latitude": None, "longitude": None}],
 }]
 
 

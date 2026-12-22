@@ -164,6 +164,7 @@ def test_search_campgrounds_falls_back_when_assets_unavailable(mocker, mock_prov
     assert results == [{
         "id": 232447, "name": "Upper Pines",
         "recreation_area": "Yosemite National Park", "recreation_area_id": 2991,
+        "latitude": None, "longitude": None,
     }]
     mock_provider.find_campgrounds.assert_called_once_with(search_string="Upper Pines")
 
@@ -175,24 +176,49 @@ def test_search_campgrounds_fallback_wraps_upstream_failure(mocker, mock_provide
         search.search_campgrounds("fail-query", None)
 
 
-def test_resolve_campgrounds_normalizes_results(mock_provider):
-    mock_provider.find_campgrounds.return_value = [make_facility()]
-    results = search.resolve_campgrounds([232447])
-    assert results == [{
-        "id": 232447, "name": "Upper Pines",
-        "recreation_area": "Yosemite National Park", "recreation_area_id": 2991,
-    }]
-    mock_provider.find_campgrounds.assert_called_once_with(campground_id=[232447])
+def raw_facility(facility_id):
+    """One real RIDB facility record, as GET /facilities/:id returns it."""
+    return next(f for f in load_facilities(1076) if str(f["FacilityID"]) == str(facility_id))
+
+
+def test_resolve_campgrounds_includes_coordinates(mock_provider):
+    facility = raw_facility(118995)
+    mock_provider.get_ridb_data.return_value = facility
+    [result] = search.resolve_campgrounds([118995])
+    assert int(result["id"]) == 118995
+    assert result["name"] == facility["FacilityName"].title()
+    assert result["recreation_area"].startswith("Stanislaus National Forest")
+    assert int(result["recreation_area_id"]) == 1076
+    assert result["latitude"] == facility["FacilityLatitude"]
+    assert result["longitude"] == facility["FacilityLongitude"]
+    mock_provider.get_ridb_data.assert_called_once_with(path="facilities/118995", params={"full": True})
+
+
+def test_resolve_campgrounds_skips_one_that_cannot_be_booked(mock_provider):
+    mock_provider.get_ridb_data.return_value = raw_facility(245558)
+    assert search.resolve_campgrounds([245558]) == []
 
 
 def test_resolve_campgrounds_skips_failed_ids(mock_provider):
-    mock_provider.find_campgrounds.side_effect = [
-        [make_facility(facility_id=1, facility_name="Found")],
-        ConnectionError("not found"),
-    ]
-    results = search.resolve_campgrounds([1, 999])
-    assert len(results) == 1
-    assert results[0]["id"] == 1
+    mock_provider.get_ridb_data.side_effect = [raw_facility(118995), ConnectionError("not found")]
+    results = search.resolve_campgrounds([118995, 999])
+    assert [int(r["id"]) for r in results] == [118995]
+
+
+@pytest.mark.parametrize("lat,lon,expected", [
+    (37.7361, -119.5625, (37.7361, -119.5625)),
+    ("37.7361", "-119.5625", (37.7361, -119.5625)),
+    (0, 0, (None, None)),
+    (37.7, 0, (None, None)),
+    (0, -119.5, (None, None)),
+    (None, None, (None, None)),
+    ("", "x", (None, None)),
+    (95.0, -119.5, (None, None)),
+    (37.7, -200.0, (None, None)),
+    (float("nan"), -119.5, (None, None)),
+])
+def test_coordinates(lat, lon, expected):
+    assert search._coordinates({"FacilityLatitude": lat, "FacilityLongitude": lon}) == expected
 
 
 def make_campsite(**overrides):
@@ -290,6 +316,15 @@ def test_coverage_drops_rows_with_no_location(ridb_fixture):
     listed = {c["id"] for c in area["covered"] + area["not_monitored"]}
     # Umbrella rows such as "Mi Wok Ranger District Campgrounds" have latitude 0.
     assert {245543, 245562, 251777}.isdisjoint(listed)
+
+
+def test_coverage_includes_coordinates(ridb_fixture):
+    [area] = search.recreation_area_coverage([1076])
+    raw = {int(f["FacilityID"]): f for f in load_facilities(1076) if str(f["FacilityID"]).isdigit()}
+    for c in area["covered"] + area["not_monitored"]:
+        assert (c["latitude"], c["longitude"]) == search._coordinates(raw[c["id"]])
+    assert any(c["latitude"] is not None for c in area["not_monitored"])
+    assert any(c["latitude"] is None for c in area["covered"])  # New Spicer Meadows has no location
 
 
 def test_coverage_covered_matches_camply_expansion(ridb_fixture):

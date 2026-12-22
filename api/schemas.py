@@ -313,11 +313,16 @@ class CampgroundResult(BaseModel):
     name: str
     recreation_area: str
     recreation_area_id: int
+    # Null when Recreation.gov has no location for the campground.
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 class CoverageCampground(BaseModel):
     id: int
     name: str
+    latitude: Optional[float] = None
+    longitude: Optional[float] = None
 
 
 class NotMonitoredCampground(CoverageCampground):
