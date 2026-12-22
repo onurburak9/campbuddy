@@ -1,7 +1,7 @@
 # Campground map in the scan wizard and on the scan page
 
 **Date:** 2026-12-22
-**Status:** Proposed. Waiting for the owner's pick of map look (A or B) and approval.
+**Status:** Approved 2026-12-22 with map look A, plus a Google Maps link. Being built.
 **Issue:** #28
 **Mock:** `assets/2026-12-22-campground-map-mock.html` (open in a browser; the pins work)
 
@@ -51,6 +51,9 @@ Results filtered to that campground (`/scans/22/results?campground=232447`) with
 
 ## Rules for both
 
+- **Google Maps link:** once a campground is tapped, the strip has a small "Google Maps" link that opens
+  in a new tab. It uses the exact coordinates, or the name and recreation area when there are none, so
+  it works for every campground, bookable or not.
 - **Overlapping pins** join into one showing how many campgrounds it holds, or "1/4" when only one of
   four bookable ones is watched. Campgrounds that can't be booked never count in it. On the scan page
   the number is always open sites. Tapping a joined pin zooms in; at full zoom it lists its members.
@@ -74,7 +77,7 @@ camply's `CampgroundFacility.coordinates` exists but is never filled, so we read
 
 ## Approaches
 
-**Map look (the owner's choice).** Both use MapLibre, about 280 KB gzipped and loaded only when a map
+**Map look (the owner picked A).** Both use MapLibre, about 280 KB gzipped and loaded only when a map
 shows, so the choice is one style file.
 - **A. CampBuddy map (recommended):** OpenFreeMap vector tiles, drawn in our tokens. Follows day and
   night, and pins stand out. No key or account; no uptime guarantee. No contours.

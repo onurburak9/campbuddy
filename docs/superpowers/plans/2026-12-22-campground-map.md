@@ -111,6 +111,7 @@ export interface MapCampground {
   id: number; name: string;
   latitude: number | null; longitude: number | null;
   kind: PinKind;
+  area?: string;                            // recreation area name, for the Google Maps search
   reason?: "not_reservable" | "disabled";   // only when unmonitored
 }
 export type MapAction =
@@ -122,6 +123,7 @@ export function watchedCampgroundIds(sel: CoverageSelection, byArea: ByArea): Se
 export function missingCampgroundIds(sel: CoverageSelection, byArea: ByArea): number[];
 export function mapCampgrounds(sel: CoverageSelection, byArea: ByArea, resolved: CampgroundResult[]): MapCampground[];
 export function isLocated(c: MapCampground): boolean;
+export function googleMapsUrl(c: MapCampground): string; // https://www.google.com/maps/search/?api=1&query=<lat,lon | name, area>
 export function pinStrip(tapped: MapCampground | null, sel: CoverageSelection, all: MapCampground[]):
   { title: string; text: string; action: MapAction };
 // hook: resolves missingCampgroundIds through useResolvedItems(ids, search.resolveCampgrounds)
@@ -295,7 +297,7 @@ it("removes the map on unmount", ...)
 - Produces:
 
 ```tsx
-export function MapStrip(props: { title: string; text: string; children?: ReactNode }): JSX.Element; // aria-live="polite"
+export function MapStrip(props: { title: string; text: string; mapsUrl?: string; children?: ReactNode }): JSX.Element; // aria-live="polite"
 export function WizardMap(props: {
   selection: CoverageSelection;
   byArea: Map<number, AreaCoverage> | undefined;
@@ -308,6 +310,7 @@ export function WizardMap(props: {
 ```tsx
 it("changes nothing when a pin is tapped", ...)                    // onPick not called; strip shows the name
 it("narrows to one from the button", ...)                          // onPick([{ id: 1, name: "Upper Pines" }])
+it("links a tapped campground to Google Maps in a new tab", ...)      // target _blank, rel "noopener noreferrer"; no link on the summary
 it("keeps the names of existing picks when adding one", ...)
 it("goes back to the whole area with Watch all 3", ...)            // onPick([])
 it("forgets the tapped pin when its area is removed", ...)         // strip returns to the summary
