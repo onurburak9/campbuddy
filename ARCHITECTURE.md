@@ -239,3 +239,4 @@ SQLite database mounted at `./data/campbuddy.db`. Both `app` and `api` share thi
 - [ADR 004](docs/adr/004-notify-on-cart-failure.md) — Notify even when cart add fails
 - [ADR 005](docs/adr/005-pydantic-v1.md) — pydantic v1 (camply constraint)
 - [ADR 006](docs/adr/006-split-urgent-and-digest-notifications.md) — Split urgent and digest notifications
+- [ADR 010](docs/adr/010-map-tiles.md) — Map tiles from OpenFreeMap, drawn with MapLibre

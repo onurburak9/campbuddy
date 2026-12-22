@@ -1,7 +1,7 @@
 # Campground map in the scan wizard and on the scan page
 
 **Date:** 2026-12-22
-**Status:** Approved 2026-12-22 with map look A, plus a Google Maps link. Being built.
+**Status:** Built (#28). Map look A, plus a Google Maps link. ADR: `docs/adr/010-map-tiles.md`.
 **Issue:** #28
 **Mock:** `assets/2026-12-22-campground-map-mock.html` (open in a browser; the pins work)
 
