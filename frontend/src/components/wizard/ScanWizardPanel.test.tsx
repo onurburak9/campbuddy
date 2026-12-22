@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { http, HttpResponse } from "msw";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { server } from "../../test/server";
@@ -77,7 +77,8 @@ describe("ScanWizardPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
-    // Step 3 — create
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
+    // Step 3 (the site) is optional and was passed over; step 4 — create
     await userEvent.click(screen.getByRole("button", { name: /create scan/i }));
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith(99));
   });
@@ -91,7 +92,41 @@ async function advanceToNotifications() {
     await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
   }
+
+  it("creates a scan with no site preferences when that step is passed over", async () => {
+    let posted: any = null;
+    server.use(http.post("/api/v1/scans", async ({ request }) => {
+      posted = await request.json();
+      return HttpResponse.json({ ...posted, id: 99, user_id: 1, status: "active", created_at: "x" });
+    }));
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
+    await advanceToNotifications();
+    await userEvent.click(screen.getByRole("button", { name: /create scan/i }));
+    await waitFor(() => expect(posted).not.toBeNull());
+    expect(posted.site_preferences).toBeNull();
+  });
+
+  it("sends the site preferences picked on the site step", async () => {
+    let posted: any = null;
+    server.use(http.post("/api/v1/scans", async ({ request }) => {
+      posted = await request.json();
+      return HttpResponse.json({ ...posted, id: 99, user_id: 1, status: "active", created_at: "x" });
+    }));
+    wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
+    await advanceToNotifications();
+    await userEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByRole("heading", { name: "What matters at the site?" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Shade" }));
+    await userEvent.click(screen.getByRole("button", { name: "Water nearby" }));
+    const musts = screen.getByRole("group", { name: "Which of these are must-haves? (optional)" });
+    await userEvent.click(within(musts).getByRole("button", { name: "Shade" }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /create scan/i }));
+    await waitFor(() => expect(posted).not.toBeNull());
+    expect(posted.site_preferences).toEqual({ shade: "must", water: "nice" });
+  });
 
   it("lets an admin create a scan with auto-hold on (auto_book=true in the POST)", async () => {
     mockUser.mockReturnValue({
@@ -141,6 +176,7 @@ async function advanceToNotifications() {
     await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     expect(screen.getByText(/reached your scan limit/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /create scan/i })).toBeDisabled();
@@ -148,11 +184,11 @@ async function advanceToNotifications() {
 
   it("shows a compact mobile step indicator that advances", async () => {
     wrap(<ScanWizardPanel onClose={vi.fn()} onCreated={vi.fn()} />);
-    expect(screen.getByText(/step 1 of 3 · campground/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 1 of 4 · campground/i)).toBeInTheDocument();
     await userEvent.type(screen.getAllByLabelText(/add by id/i)[0], "2991");
     await userEvent.click(screen.getAllByRole("button", { name: /^add$/i })[0]);
     await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
-    expect(screen.getByText(/step 2 of 3 · dates and gear/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 4 · dates and gear/i)).toBeInTheDocument();
   });
 
   beforeEach(() => {
@@ -220,6 +256,7 @@ async function advanceToNotifications() {
     await userEvent.click(screen.getByRole("button", { name: "July 1, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: "July 3, 2026" }));
     await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
 
     expect(screen.queryByRole("button", { name: /show tips for this step/i })).not.toBeInTheDocument();
   });
@@ -234,7 +271,7 @@ async function advanceToNotifications() {
 
     expect(screen.getByText(/add at least one search window with start and end dates/i))
       .toBeInTheDocument();
-    expect(screen.getByText(/step 2 of 3 · dates and gear/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 4 · dates and gear/i)).toBeInTheDocument();
   });
 
   it("blocks advancing past the dates step when nights exceeds the shortest search window", async () => {
@@ -257,13 +294,13 @@ async function advanceToNotifications() {
     expect(
       screen.getByText(/^consecutive nights can't be longer than the shortest search window \(2 nights\)/i)
     ).toBeInTheDocument();
-    expect(screen.getByText(/step 2 of 3 · dates and gear/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 4 · dates and gear/i)).toBeInTheDocument();
 
     // Bringing nights back within the window unblocks the step.
     await userEvent.clear(nights);
     await userEvent.type(nights, "2");
     await userEvent.click(screen.getByRole("button", { name: /^Next:/ }));
-    expect(screen.getByText(/step 3 of 3 · how we tell you/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 3 of 4 · the site/i)).toBeInTheDocument();
   });
 
   it("blocks advancing past the dates step when every window has already ended", async () => {
@@ -288,6 +325,6 @@ async function advanceToNotifications() {
 
     expect(screen.getByText(/at least one search window must end today or later/i))
       .toBeInTheDocument();
-    expect(screen.getByText(/step 2 of 3 · dates and gear/i)).toBeInTheDocument();
+    expect(screen.getByText(/step 2 of 4 · dates and gear/i)).toBeInTheDocument();
   });
 });

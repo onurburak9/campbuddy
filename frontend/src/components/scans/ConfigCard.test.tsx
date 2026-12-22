@@ -55,7 +55,15 @@ describe("ConfigCard", () => {
 
   it("shows Any when no equipment types are set", () => {
     wrap(<ConfigCard scan={scan} />);
-    expect(screen.getByText("Any")).toBeInTheDocument();
+    expect(screen.getByText("Equipment").nextSibling).toHaveTextContent("Any");
+  });
+
+  it("shows the site preferences, or Any", () => {
+    const { unmount } = wrap(<ConfigCard scan={scan} />);
+    expect(screen.getByText("Site").nextSibling).toHaveTextContent("Any");
+    unmount();
+    wrap(<ConfigCard scan={{ ...scan, site_preferences: { water: "nice", shade: "must" } }} />);
+    expect(screen.getByText("Site").nextSibling).toHaveTextContent("Shade (must-have), Water nearby");
   });
 
   it("shows equipment type labels when set", () => {

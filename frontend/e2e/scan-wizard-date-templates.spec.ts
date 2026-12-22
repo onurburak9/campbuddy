@@ -135,7 +135,11 @@ test.describe("scan wizard — quick-pick date templates", () => {
     const nextMonth = await monthSelect.locator("option").nth(1).getAttribute("value");
     await monthSelect.selectOption(nextMonth!);
     await page.getByRole("button", { name: /^Weekends in / }).click();
-    await page.getByRole("button", { name: /^Next:/ }).click();
+    await page.getByRole("button", { name: "Next: the site" }).click();
+    await page.getByRole("button", { name: "Shade" }).click();
+    await page.getByRole("button", { name: "Pets allowed" }).click();
+    await page.getByRole("group", { name: "Which of these are must-haves? (optional)" }).getByRole("button", { name: "Pets allowed" }).click();
+    await page.getByRole("button", { name: "Next: how we tell you" }).click();
 
     const [request] = await Promise.all([
       page.waitForRequest((r) => r.url().includes("/api/v1/scans") && r.method() === "POST"),
@@ -145,5 +149,6 @@ test.describe("scan wizard — quick-pick date templates", () => {
     expect(body.search_windows).toHaveLength(1);
     expect(body.nights).toBe(2);
     expect(body.weekends_only).toBe(true);
+    expect(body.site_preferences).toEqual({ shade: "nice", pets: "must" });
   });
 });

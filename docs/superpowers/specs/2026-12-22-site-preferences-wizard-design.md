@@ -1,7 +1,7 @@
 # Site preferences in the scan wizard
 
 **Date:** 2026-12-22
-**Status:** Proposed.
+**Status:** Built.
 **Builds on:** `2026-12-21-site-fit-design.md` (backend, live since #149).
 
 ## Why
@@ -16,16 +16,17 @@ Third of four: Campground, Dates and gear, **The site**, How we tell you.
 ```
 step 3 of 4
 What matters at the site?
-Optional. We'll say what each open site has, and list the best fit first.
+Optional. You'll hear about every open site either way. Pick what you'd like and we'll list the best fits first.
 
-What would you like?
-[Shade] [Water nearby] [Level driveway] [Drive-in] [Pets allowed] [Electric hookup]
+What would you like at the site?
+[Shade] [Water nearby] [Level driveway] [Drive-in parking] [Pets allowed] [Electric hookup]
 
-Any must-haves?                          <- only once something is picked above
+Which of these are must-haves? (optional)                          <- only once something is picked above
 [Shade] [Water nearby]                   <- only what's picked above
-Sites without a must-have are still sent, just listed last.
+A site that says it doesn't have one is still sent, just listed last. If it doesn't say, check
+before you book.
 
-Not every site lists these details. When one doesn't say, we leave it out of the alert.
+Some sites don't list all of this. You'll still get the alert, it just won't mention that detail.
 
 [Back] [Next: how we tell you]                                      [Cancel]
 ```

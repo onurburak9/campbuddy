@@ -66,6 +66,14 @@ describe("SettingsTab, the summary", () => {
     expect(within(watch).getByText("When").nextSibling).toHaveTextContent(/2 nights/);
   });
 
+  it("says what matters at the site", () => {
+    const { unmount } = wrap(<SettingsHost />);
+    expect(screen.getByText("Site").nextSibling).toHaveTextContent("Any");
+    unmount();
+    wrap(<SettingsHost initial={{ ...scan, site_preferences: { water: "nice", shade: "must" } }} />);
+    expect(screen.getByText("Site").nextSibling).toHaveTextContent("Shade (must-have), Water nearby");
+  });
+
   it("shows where alerts go, with the email masked", () => {
     wrap(<SettingsHost />);
     expect(screen.getByRole("switch", { name: "Email" })).toHaveAttribute("aria-checked", "true");
@@ -112,6 +120,16 @@ describe("SettingsTab, editing", () => {
     await waitFor(() => expect(patches[0]?.name).toBe("Yosemite Fall"));
     expect(await screen.findByRole("status")).toHaveTextContent("Saved");
     expect(screen.getByRole("heading", { name: "What we watch" })).toBeInTheDocument();
+  });
+
+  it("edits the site preferences, and clearing them all saves null", async () => {
+    servePatch();
+    wrap(<SettingsHost initial={{ ...scan, site_preferences: { shade: "must" } }} />);
+    await openEditor();
+    const likes = screen.getByRole("group", { name: "What would you like at the site?" });
+    await userEvent.click(within(likes).getByRole("button", { name: "Shade" }));
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(patches[0]).toHaveProperty("site_preferences", null));
   });
 
   it("shows 'Save failed' and does not throw when PATCH returns 500", async () => {

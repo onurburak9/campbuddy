@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useScanFormState } from "../scans/useScanFormState";
 import { ProviderSitesFields, NotificationsFields } from "../scans/ScanForm";
 import { DatesFiltersFields, windowNights } from "../scans/DatesFiltersFields";
+import { SitePreferencesFields } from "../scans/SitePreferencesFields";
 import { VerticalStepIndicator } from "./VerticalStepIndicator";
 import { Button } from "../ui/Button";
 import { useCreateScan } from "../../hooks/useScans";
@@ -25,6 +26,11 @@ const STEPS = [
     name: "Dates and gear",
     title: "When do you want to go?",
     help: "Pick exact dates or a flexible window. We'll check every night inside it.",
+  },
+  {
+    name: "The site",
+    title: "What matters at the site?",
+    help: "Optional. You'll hear about every open site either way. Pick what you'd like and we'll list the best fits first.",
   },
   {
     name: "How we tell you",
@@ -132,6 +138,9 @@ export function ScanWizardPanel({ onClose, onCreated }: {
         <div className="max-w-xl flex-1">
           {step === 0 && <ProviderSitesFields state={form.state} set={form.set} />}
           {step === 1 && <DatesFiltersFields state={form.state} set={form.set} />}
+          {step === 2 && (
+            <SitePreferencesFields value={form.state.sitePreferences} onChange={(v) => form.set("sitePreferences", v)} />
+          )}
           {step === LAST && (
             <NotificationsFields
               state={form.state}

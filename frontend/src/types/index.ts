@@ -41,6 +41,10 @@ export interface ScanSearchWindow extends SearchWindow {
   expired: boolean;
 }
 
+export type SitePreference = "shade" | "water" | "level" | "drive_in" | "pets" | "electric";
+/** What the camper wants at the site. A missed "must" lists the site last; it's still sent. */
+export type SitePreferences = Partial<Record<SitePreference, "must" | "nice">>;
+
 export interface Scan {
   id: number;
   user_id: number;
@@ -56,6 +60,8 @@ export interface Scan {
   days_of_week: number[] | null;
   weekends_only: boolean;
   equipment_types: EquipmentType[] | null;
+  /** Null when the scan has none. */
+  site_preferences?: SitePreferences | null;
   notify_via_email: boolean;
   notify_via_telegram: boolean;
   notify_on_new_only: boolean;
@@ -113,6 +119,7 @@ export interface ScanCreatePayload {
   days_of_week?: number[] | null;
   weekends_only: boolean;
   equipment_types?: EquipmentType[] | null;
+  site_preferences?: SitePreferences | null;
   notify_via_email: boolean;
   notify_via_telegram: boolean;
   notify_on_new_only: boolean;

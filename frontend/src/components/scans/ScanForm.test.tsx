@@ -38,6 +38,7 @@ function makeState(pollingInterval: number): ScanFormState {
     daysOfWeek: [],
     weekendsOnly: false,
     equipmentTypes: [],
+    sitePreferences: {},
     pollingInterval,
     notifyEmail: true,
     notifyTelegram: false,
