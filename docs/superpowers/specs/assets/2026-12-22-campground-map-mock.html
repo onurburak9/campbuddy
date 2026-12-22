@@ -1,0 +1,155 @@
+<!doctype html><html lang="en" data-mode="day"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Campground map mock</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<style>
+:root,[data-mode=day]{
+    /* Native parts (a dropdown's option list, scrollbars) follow the mode too. */
+    color-scheme: light;
+    /* Text */
+    --ink: #13301f;
+    --soft: rgba(19, 48, 31, 0.74);
+    --faint: rgba(19, 48, 31, 0.45);
+    /* Surfaces */
+    --sky: #bfe0f7;
+    --bg: #eef5fa;
+    --surface: #ffffff;
+    --raised: #f6fafd;
+    --line: rgba(19, 48, 31, 0.1);
+    --line-strong: rgba(19, 48, 31, 0.18);
+    /* Frosted chips and the selected segment */
+    --chip: rgba(255, 255, 255, 0.6);
+    --chipline: rgba(19, 48, 31, 0.12);
+    --on-bg: #13301f;
+    --on-fg: #faf9f6;
+    --dot: #4a8c61;
+    /* The one campfire action */
+    --accent: #c7522a;
+    --on-accent: #ffffff;
+    --accent-glow: rgba(199, 82, 42, 0.28);
+    --focus: #e0855f;
+    /* Status */
+    --good: #2e6f40;
+    --good-bg: #eaf3ec;
+    --info: #2f7db5;
+    --info-bg: #e3f0fa;
+    --warn: #a84323;
+    --warn-bg: #fbede7;
+    --muted-bg: #eef0ee;
+    /* Menu bar */
+    --rail: #13301f;
+    --rail-ink: rgba(250, 249, 246, 0.72);
+    --rail-on: rgba(250, 249, 246, 0.14);
+    --rail-mark: #e0855f;
+    /* The open item's icon and the logo, and the account button: the same in both modes */
+    --rail-ink-on: #faf9f6;
+    --avatar: #2e6f40;
+    /* Dims the page behind the tour */
+    --scrim: rgba(8, 14, 30, 0.45);
+    /* Scan list */
+    --listbg: #ffffff;
+    --listitem: #eef5fa; --m-land:#f1f2ea;--m-park:#dfeed6;--m-wood:#c3dbb9;--m-water:#93c7ea;--m-road:#ffffff;--m-roadedge:#b3b9a6}
+[data-mode=night]{
+    color-scheme: dark;
+    --ink: #f0efed;
+    --soft: rgba(240, 239, 237, 0.76);
+    --faint: rgba(240, 239, 237, 0.45);
+    --sky: #0c1230;
+    --bg: #0c1230;
+    --surface: #18213f;
+    --raised: #1a2342;
+    --line: rgba(240, 239, 237, 0.1);
+    --line-strong: rgba(240, 239, 237, 0.18);
+    --chip: rgba(11, 16, 36, 0.55);
+    --chipline: rgba(240, 239, 237, 0.18);
+    --on-bg: #f0efed;
+    --on-fg: #0b1024;
+    --dot: #e0855f;
+    --good: #74ac86;
+    --good-bg: rgba(116, 172, 134, 0.14);
+    --info: #7db9e8;
+    --info-bg: rgba(125, 185, 232, 0.13);
+    --warn: #e0855f;
+    --warn-bg: rgba(224, 133, 95, 0.14);
+    --muted-bg: rgba(240, 239, 237, 0.07);
+    --rail: #060a18;
+    --rail-ink: rgba(240, 239, 237, 0.66);
+    --rail-on: rgba(240, 239, 237, 0.12);
+    --listbg: #111933;
+    --listitem: #1a2342; --m-land:#1a2342;--m-park:#1c3345;--m-wood:#234340;--m-water:#3a6fa0;--m-road:#66739c;--m-roadedge:#222d50}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 "Bricolage Grotesque",system-ui,sans-serif;padding:28px 20px 60px}
+main{max-width:1240px;margin:auto}h1{font-size:30px;letter-spacing:-.03em;margin:0 0 4px}h2{font-size:21px;margin:44px 0 4px;letter-spacing:-.02em}p{margin:0 0 12px}.soft{color:var(--soft)}
+.top{display:flex;gap:16px;justify-content:space-between;align-items:start}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.opt>h3{margin:0 0 2px;font-size:17px}.opt>p{font-size:14px;color:var(--soft);min-height:42px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:18px}
+.chip{display:inline-block;background:var(--good-bg);color:var(--good);border-radius:99px;padding:3px 10px;font-size:14px;margin:0 6px 8px 0}
+.lab{font-size:14px;font-weight:600;margin-bottom:6px}.map{height:340px;border-radius:14px;overflow:hidden;border:1px solid var(--line-strong);position:relative;z-index:0;background:var(--m-land)}
+.strip{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--muted-bg);border-radius:12px;padding:10px 14px;margin-top:8px;min-height:60px;font-size:14px}.strip b{display:block;font-size:15px}
+button{font:inherit;cursor:pointer}.btn{border:0;border-radius:99px;background:var(--on-bg);color:var(--on-fg);font-weight:650;padding:8px 14px;font-size:14px;white-space:nowrap}.btn.g{background:none;color:var(--ink);border:1.5px solid var(--line-strong)}.btn.a{background:var(--accent);color:var(--on-accent);text-decoration:none}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;color:var(--soft);margin-top:8px}.key i{display:inline-block;width:13px;height:13px;border-radius:50%;vertical-align:-2px;margin-right:6px}
+.off{font-size:13.5px;color:var(--soft);margin-top:8px}.off button{border:0;background:none;color:var(--good);padding:0;text-decoration:underline}
+.field{display:block;border:1.5px solid var(--line-strong);background:var(--raised);border-radius:12px;padding:9px 13px;color:var(--faint);font-size:14px}.total{display:flex;justify-content:space-between;align-items:baseline;border-top:1px solid var(--line);margin-top:14px;padding-top:12px;color:var(--soft)}.total b{font-size:20px;color:var(--ink)}
+.pin{width:32px;height:32px;border:0;background:none;padding:0;display:grid;place-items:center}.pin span{display:grid;place-items:center;min-width:18px;height:18px;border-radius:99px;border:2.5px solid #fff;box-shadow:0 1px 4px #0006;font:700 12px/1 system-ui;color:#fff}
+.pin.w span,.key .w{background:#2e6f40}.pin.c span,.key .c{background:#fff;border:2.5px solid #2e6f40;color:#2e6f40}.pin.n span,.key .n{background:#6d776f}.pin.n span{min-width:12px;height:12px;border-width:2px}.pin.o span,.key .o{background:#c7522a}
+.pin.many span,.pin.o span{min-width:26px;height:26px;padding:0 6px;font-size:13px}.pin.sel span{outline:3px solid #e0855f;outline-offset:1px}.pin:focus-visible{outline:2px solid #e0855f;border-radius:50%}
+.seg{display:inline-flex;border:1.5px solid var(--chipline);background:var(--chip);border-radius:99px;padding:4px}.seg button{border:0;background:none;color:var(--ink);border-radius:99px;padding:6px 14px;font-weight:600;font-size:13px}.seg [aria-pressed=true]{background:var(--on-bg);color:var(--on-fg)}
+.fail{background:var(--muted-bg);border-radius:14px;padding:18px;font-size:14px;color:var(--soft)}.phone{width:390px;max-width:100%}.phone .strip{flex-direction:column;align-items:stretch}.note{font-size:14px;color:var(--soft)}.note li{margin-bottom:8px}
+.pick{background:var(--good-bg);color:var(--good);border-radius:12px;padding:12px 16px;margin-top:16px}
+.maplibregl-ctrl-attrib{font-size:10px;background:var(--surface)!important}.maplibregl-ctrl-attrib a{color:var(--soft)!important}.maplibregl-ctrl-attrib-inner{color:var(--soft)}.maplibregl-ctrl-group{background:var(--surface)!important}[data-mode=night] .maplibregl-ctrl-group button span{filter:invert(1)}
+</style></head><body><main>
+<div class="top"><div><h1>Campground map</h1><p class="soft">Real Recreation.gov campgrounds, live map tiles. Tap the pins: they work.</p></div>
+<div class="seg" role="group" aria-label="Day or night"><button aria-pressed="true" data-m="day">Day</button><button aria-pressed="false" data-m="night">Night</button></div></div>
+<p class="pick"><b>The one choice to make: A or B.</b> I'd pick A, because it follows our day and night colors and the pins stay the loudest thing on it. B shows more terrain. Everything else is the same in both.</p>
+<h2>1. New scan, step 1: Yosemite picked</h2><p class="soft">The map is new. It sits between today's two fields and stays in sync with Campgrounds: pick in either one.</p>
+<div class="grid"><div class="opt"><h3>A. CampBuddy map</h3><p>Our own colors, day and night: parks, forest, water, roads and place names. No contours.</p><div class="card" data-wiz="A"></div></div>
+<div class="opt"><h3>B. Trail map (USGS)</h3><p>The government topo map: contours, peaks and creeks. Busier, and stays light at night.</p><div class="card" data-wiz="B"></div></div></div>
+<h2>2. Scan page, Overview: where sites are open</h2><p class="soft">Only what this scan watches. Open counts here are sample data.</p>
+<div class="grid"><div class="opt"><h3>A. CampBuddy map</h3><div class="card" data-det="A"></div></div><div class="opt"><h3>B. Trail map (USGS)</h3><div class="card" data-det="B"></div></div></div>
+<h2>3. The crowded case, on a phone</h2><p class="soft">Stanislaus National Forest: every campground, including those nobody can book online.</p>
+<div class="grid"><div class="opt"><h3>A. CampBuddy map</h3><div class="phone card" data-crowd="A"></div></div><div class="opt"><h3>B. Trail map (USGS)</h3><div class="phone card" data-crowd="B"></div></div></div>
+<h2>Good to know</h2><ul class="note"><li>Pins that would overlap join into one with a number. Tapping it zooms in. After you narrow the scan, 1/4 means one of the four you could book there is watched.</li><li>One finger scrolls the page and two fingers move the map, so nobody gets stuck in it.</li><li>Some campgrounds have no location on Recreation.gov (2 of Yosemite's 16). They're listed under the map and can be picked there.</li><li>If the map can't load, the page keeps the lists it has today.</li></ul>
+</main><script>
+const YOS=[{"id": 10083840, "name": "Yosemite Creek Campground", "lat": 37.8263, "lon": -119.5983, "s": "c"}, {"id": 10083567, "name": "White Wolf Campground", "lat": 37.8703, "lon": -119.6483, "s": "c"}, {"id": 232452, "name": "Crane Flat Campground", "lat": 37.7638889, "lon": -119.8444444, "s": "c"}, {"id": 10083831, "name": "Porcupine Flat Campground", "lat": 37.8082, "lon": -119.5657, "s": "c"}, {"id": 232446, "name": "Wawona Campground", "lat": 37.5730556, "lon": -119.665, "s": "c"}, {"id": 232451, "name": "Hodgdon Meadow Campground", "lat": 37.7988889, "lon": -119.8658333, "s": "c"}, {"id": 10390880, "name": "Bridalveil Creek Horse Campsites", "lat": null, "lon": null, "s": "c"}, {"id": 232453, "name": "Bridalveil Creek Campground", "lat": 37.6622222, "lon": -119.6197222, "s": "c"}, {"id": 232448, "name": "Tuolumne Meadows Campground", "lat": 37.8711111, "lon": -119.36, "s": "c"}, {"id": 232449, "name": "North Pines Campground", "lat": 37.7419444, "lon": -119.5655556, "s": "c"}, {"id": 10220609, "name": "Wawona Horse Campsites", "lat": 37.539277, "lon": -119.653589, "s": "c"}, {"id": 10346420, "name": "Tuolumne Horse Campsites", "lat": null, "lon": null, "s": "c"}, {"id": 10083845, "name": "Tamarack Flat Campground", "lat": 37.7517, "lon": -119.7362, "s": "c"}, {"id": 10004152, "name": "Camp 4", "lat": 37.741426343, "lon": -119.603357128, "s": "c"}, {"id": 232450, "name": "Lower Pines Campground", "lat": 37.7408333, "lon": -119.5666667, "s": "c"}, {"id": 232447, "name": "Upper Pines Campground", "lat": 37.7361111, "lon": -119.5625, "s": "c"}], STA=[{"id": 10005253, "name": "(Lake Alpine) West Shore", "lat": 38.477333, "lon": -120.008045, "s": "c"}, {"id": 10049270, "name": "(Lake Alpine) Backpackers", "lat": 38.478305, "lon": -120.00303, "s": "c"}, {"id": 10174943, "name": "Sweetwater (Stanislaus National Forest)", "lat": 37.82397, "lon": -120.00495, "s": "c"}, {"id": 10180062, "name": "Pines Stanislaus", "lat": 37.818951, "lon": -120.093929, "s": "c"}, {"id": 10344749, "name": "New Spicer Meadows ", "lat": null, "lon": null, "s": "c"}, {"id": 10354715, "name": "Meadowview Campground", "lat": 38.18645967, "lon": -120.0038346, "s": "c"}, {"id": 10357087, "name": "Union West - Union Reservoir (Stanislaus Nf)", "lat": 38.426576, "lon": -119.998497, "s": "c"}, {"id": 10357105, "name": "Waka Lu Hep Yo", "lat": 38.322117, "lon": -120.218441, "s": "c"}, {"id": 10357111, "name": "Sandy Flat - Utica Reservoir (Stanislaus Nf)", "lat": 38.425666, "lon": -120.013124, "s": "c"}, {"id": 118995, "name": "Pinecrest Day Use Area", "lat": 38.1913889, "lon": -119.9933333, "s": "c"}, {"id": 232254, "name": "Pinecrest", "lat": 38.1908333, "lon": -119.9972222, "s": "c"}, {"id": 232260, "name": "Big Meadow (Stanislaus National Forest)", "lat": 38.4163889, "lon": -120.105, "s": "c"}, {"id": 232293, "name": "Pioneer Trail", "lat": 38.1875, "lon": -119.9875, "s": "c"}, {"id": 232343, "name": "(Lake Alpine) Lodgepole Campground", "lat": 38.477308, "lon": -120.024175, "s": "c"}, {"id": 233772, "name": "Dimond O", "lat": 37.825, "lon": -119.8611111, "s": "c"}, {"id": 233775, "name": "Pines Group Stanislaus", "lat": 37.818308, "lon": -120.095702, "s": "c"}, {"id": 234756, "name": "Cherry Valley", "lat": 37.9855556, "lon": -119.9169444, "s": "c"}, {"id": 234761, "name": "Lost Claim", "lat": 37.8211111, "lon": -120.0486111, "s": "c"}, {"id": 245478, "name": "Mosquito Lakes Campground", "lat": 38.51578, "lon": -119.914118, "s": "n"}, {"id": 245489, "name": "(Lake Alpine) Pine Marten", "lat": 38.480752, "lon": -119.988643, "s": "c"}, {"id": 245493, "name": "Stanislaus River Campground", "lat": 38.4218, "lon": -120.046, "s": "n"}, {"id": 245525, "name": "Lumsden Bridge Campground", "lat": 37.848496, "lon": -120.030278, "s": "n"}, {"id": 245526, "name": "South Fork Campground", "lat": 37.839706, "lon": -120.045765, "s": "n"}, {"id": 245528, "name": "Pines Campground", "lat": 37.818951, "lon": -120.093929, "s": "n"}, {"id": 245538, "name": "Fraser Flat Campground", "lat": 38.1694, "lon": -120.0713, "s": "n"}, {"id": 245539, "name": "Hull Creek Campground", "lat": 38.0939, "lon": -120.0422, "s": "n"}, {"id": 245541, "name": "Sand Bar Flat Campground", "lat": 38.1844, "lon": -120.1565, "s": "n"}, {"id": 245551, "name": "Baker Campground", "lat": 38.3259, "lon": -119.7546, "s": "n"}, {"id": 245552, "name": "Beardsley Dam Campground", "lat": 38.2119, "lon": -120.0755, "s": "n"}, {"id": 245554, "name": "Brightman Flat Campground", "lat": 38.351934, "lon": -119.848423, "s": "n"}, {"id": 245555, "name": "Cascade Creek Campground", "lat": 38.280357, "lon": -119.971382, "s": "n"}, {"id": 245556, "name": "Clark Fork Campground", "lat": 38.395413, "lon": -119.799422, "s": "n"}, {"id": 245558, "name": "Dardanelle Campground", "lat": 38.3423, "lon": -119.8323, "s": "n"}, {"id": 245559, "name": "Deadman Campground", "lat": 38.317201, "lon": -119.748703, "s": "n"}, {"id": 245560, "name": "Eureka Valley Campground", "lat": 38.3387, "lon": -119.7811, "s": "n"}, {"id": 245561, "name": "Fence Creek Campground", "lat": 38.366669, "lon": -119.871878, "s": "n"}, {"id": 245563, "name": "Herring Creek Campground", "lat": 38.244778, "lon": -119.932881, "s": "n"}, {"id": 245565, "name": "Mill Creek Campground", "lat": 38.3016, "lon": -119.9412, "s": "n"}, {"id": 245566, "name": "Niagara Creek Campground", "lat": 38.3239, "lon": -119.917, "s": "n"}, {"id": 245567, "name": "Niagara Ohv Campground", "lat": 38.310793, "lon": -119.890315, "s": "n"}, {"id": 245568, "name": "Pigeon Flat Campground", "lat": 38.33991, "lon": -119.80389, "s": "n"}, {"id": 245570, "name": "Sand Flat Campground", "lat": 38.404296, "lon": -119.787934, "s": "n"}, {"id": 245598, "name": "Sand Flat Campground (4Wd Only)", "lat": 38.404, "lon": -119.788, "s": "n"}, {"id": 245603, "name": "Teleli Pulaya (Black Oak) Campground", "lat": 38.193622, "lon": -120.052676, "s": "n"}, {"id": 274314, "name": "(Lake Alpine) Silver Valley Campground", "lat": 38.4802, "lon": -119.985, "s": "c"}, {"id": 274410, "name": "(Lake Alpine)  Silver Tip Campground", "lat": 38.4811, "lon": -120.017, "s": "c"}];const maps=[];
+const css=k=>getComputedStyle(document.documentElement).getPropertyValue(k).trim();
+function style(){const f=["Noto Sans Regular"],src={source:"m"};return{version:8,glyphs:"https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",sources:{m:{type:"vector",url:"https://tiles.openfreemap.org/planet"}},layers:[
+{id:"bg",type:"background",paint:{"background-color":css("--m-land")}},
+{id:"park",type:"fill",...src,"source-layer":"park",paint:{"fill-color":css("--m-park"),"fill-opacity":.7}},
+{id:"parkline",type:"line",...src,"source-layer":"park",filter:["==",["get","class"],"national_park"],paint:{"line-color":css("--good"),"line-width":1.5,"line-opacity":.55}},
+{id:"wood",type:"fill",...src,"source-layer":"landcover",filter:["==",["get","class"],"wood"],paint:{"fill-color":css("--m-wood"),"fill-opacity":.55}},
+{id:"water",type:"fill",...src,"source-layer":"water",paint:{"fill-color":css("--m-water")}},
+{id:"stream",type:"line",...src,"source-layer":"waterway",paint:{"line-color":css("--m-water"),"line-width":["interpolate",["linear"],["zoom"],8,.6,14,2]}},
+{id:"redge",type:"line",...src,"source-layer":"transportation",filter:["in",["get","class"],["literal",["motorway","trunk","primary","secondary","tertiary","minor"]]],paint:{"line-color":css("--m-roadedge"),"line-width":["interpolate",["linear"],["zoom"],7,1.5,14,7]}},
+{id:"road",type:"line",...src,"source-layer":"transportation",filter:["in",["get","class"],["literal",["motorway","trunk","primary","secondary","tertiary","minor"]]],paint:{"line-color":css("--m-road"),"line-width":["interpolate",["linear"],["zoom"],7,.8,14,5]}},
+{id:"wname",type:"symbol",...src,"source-layer":"water_name",layout:{"text-field":["coalesce",["get","name:en"],["get","name"]],"text-font":f,"text-size":11},paint:{"text-color":css("--info"),"text-halo-color":css("--m-land"),"text-halo-width":1}},
+{id:"peak",type:"symbol",...src,"source-layer":"mountain_peak",minzoom:10,filter:["<=",["get","rank"],2],layout:{"text-field":["get","name"],"text-font":f,"text-size":10.5},paint:{"text-color":css("--soft"),"text-halo-color":css("--m-land"),"text-halo-width":1.2}},
+{id:"pname",type:"symbol",...src,"source-layer":"park",filter:["all",["has","name"],["==",["geometry-type"],"Point"]],layout:{"text-field":["coalesce",["get","name:en"],["get","name"]],"text-font":f,"text-size":12.5,"text-max-width":8,"symbol-sort-key":["coalesce",["get","rank"],99]},paint:{"text-color":css("--good"),"text-halo-color":css("--m-land"),"text-halo-width":1.5}},
+{id:"place",type:"symbol",...src,"source-layer":"place",filter:["in",["get","class"],["literal",["city","town","village","hamlet"]]],layout:{"text-field":["coalesce",["get","name:en"],["get","name"]],"text-font":f,"text-size":12.5},paint:{"text-color":css("--ink"),"text-halo-color":css("--m-land"),"text-halo-width":1.5}}]}}
+const TOPO={version:8,sources:{t:{type:"raster",tiles:["https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}"],tileSize:256,maxzoom:16,attribution:"USGS National Map"}},layers:[{id:"t",type:"raster",source:"t"}]};
+function mount(el,kind,pts,render,tap){ // same pins over either basemap
+  const ok=pts.filter(p=>p.lat&&p.lon),la=ok.map(p=>p.lat),lo=ok.map(p=>p.lon),b=[[Math.min(...lo),Math.min(...la)],[Math.max(...lo),Math.max(...la)]];
+  let m,marks=[];const st=()=>kind=="A"?style():TOPO;
+  try{m=new maplibregl.Map({container:el,style:st(),bounds:b,fitBoundsOptions:{padding:44},maxZoom:14,cooperativeGestures:true,attributionControl:{compact:false}})}catch(e){el.className="fail";el.textContent="The map couldn't load. Everything else here still works.";return()=>{}}
+  m.addControl(new maplibregl.NavigationControl({showCompass:false}),"top-right");
+  const api={xy:p=>m.project([p.lon,p.lat]),put:(e,p)=>{const k=new maplibregl.Marker({element:e}).setLngLat([p.lon,p.lat]).addTo(m);return()=>k.remove()},fit:g=>m.fitBounds([[Math.min(...g.map(p=>p.lon)),Math.min(...g.map(p=>p.lat))],[Math.max(...g.map(p=>p.lon)),Math.max(...g.map(p=>p.lat))]],{padding:70,maxZoom:14})};
+  m.on("zoomend",draw);m.on("resize",draw);if(kind=="A")maps.push(()=>m.setStyle(st()));
+  function draw(){marks.forEach(f=>f());marks=[];const left=[...ok].sort((a,b)=>a.lat-b.lat),groups=[];while(left.length){const a=left.shift(),q=api.xy(a),g=[a];for(let i=left.length-1;i>=0;i--){const r=api.xy(left[i]);if(Math.hypot(q.x-r.x,q.y-r.y)<26)g.push(...left.splice(i,1))}groups.push(g)}
+    for(const g of groups){const v=render(g),e=document.createElement("button");e.type="button";e.className="pin "+v.c+(g.length>1?" many":"");e.innerHTML=`<span>${v.t}</span>`;e.setAttribute("aria-label",g.map(p=>p.name).join(", "));e.onclick=ev=>{ev.stopPropagation();g.length>1?api.fit(g):tap(g[0])};marks.push(api.put(e,g[0]))}}
+  draw();return draw}
+document.querySelectorAll("[data-wiz],[data-crowd]").forEach(el=>{const kind=el.dataset.wiz||el.dataset.crowd,crowd=!!el.dataset.crowd,pts=crowd?STA:YOS,area=crowd?"Stanislaus National Forest":"Yosemite National Park";let picked=new Set,sel=null;
+  const cov=pts.filter(p=>p.s=="c"),off=pts.filter(p=>!p.lat||!p.lon);
+  el.innerHTML=`<div class="lab">Recreation Areas</div><span class="chip">${area} ×</span><div class="map"></div><div class="strip"></div><div class="key"><span><i class="w"></i>Watched</span><span><i class="c"></i>Not picked</span><span><b>4</b>&nbsp; Four campgrounds here, tap to zoom</span>${crowd?'<span><i class="n"></i>Can\'t be booked online</span>':""}</div><div class="off"></div><div class="lab" style="margin-top:14px">Campgrounds (optional)</div><div class="cg"></div><div class="total"></div>`;
+  const on=p=>p.s=="c"&&(!picked.size||picked.has(p.id));
+  function side(){const s=el.querySelector(".strip");let h;if(!sel)h=picked.size?`<div><b>Watching ${picked.size} of ${cov.length}</b>Tap another pin to add it.</div><button class="btn g" data-x="all">Watch all ${cov.length}</button>`:`<div><b>Watching all ${cov.length} campgrounds</b>Tap a pin if you only want some of them.</div>`;
+    else if(sel.s=="n")h=`<div><b>${sel.name}</b>First come, first served. We can't watch it.</div>`;else if(!picked.size)h=`<div><b>${sel.name}</b>Watched, with the other ${cov.length-1}.</div><button class="btn" data-x="add">Watch only this one</button>`;
+    else if(picked.has(sel.id))h=`<div><b>${sel.name}</b>Watched.</div><button class="btn g" data-x="del">${picked.size>1?"Stop watching":`Watch all ${cov.length} instead`}</button>`;else h=`<div><b>${sel.name}</b>Not picked.</div><button class="btn" data-x="add">Watch this one too</button>`;
+    s.innerHTML=h;const x=s.querySelector("[data-x]");if(x)x.onclick=()=>{x.dataset.x=="all"?picked.clear():x.dataset.x=="add"?picked.add(sel.id):picked.delete(sel.id);if(x.dataset.x=="all")sel=null;up()};
+    el.querySelector(".off").innerHTML=off.length?"Not on the map: "+off.map(p=>`<button data-i="${p.id}">${p.name}</button>`).join(", "):"";el.querySelectorAll(".off button").forEach(b=>b.onclick=()=>{sel=off.find(p=>p.id==b.dataset.i);up()});
+    el.querySelector(".cg").innerHTML=picked.size?[...picked].map(i=>`<span class="chip">${pts.find(p=>p.id==i).name} ×</span>`).join(""):`<span class="field">Search by name</span>`;const n=picked.size||cov.length;el.querySelector(".total").innerHTML=`This scan polls <b>${n} campground${n==1?"":"s"}</b>`}
+  const draw=mount(el.querySelector(".map"),kind,pts,g=>{const w=g.some(on),c=g.some(p=>p.s=="c");return{c:(w?"w":c?"c":"n")+(sel&&g.includes(sel)?" sel":""),t:(()=>{if(g.length<2)return"";const bk=g.filter(p=>p.s=="c"),n=bk.filter(on).length;return!bk.length?g.length:n&&n<bk.length?n+"/"+bk.length:bk.length})()}},p=>{sel=p;up()});function up(){side();draw()}side()});
+document.querySelectorAll("[data-det]").forEach(el=>{const open={232447:3,232446:1},pts=YOS.filter(p=>[232447,232446,232448,232452].includes(p.id));let sel=pts.find(p=>p.id==232447);
+  el.innerHTML=`<h3 style="margin:0 0 10px;font-size:17px">Where we're looking</h3><div class="map" style="height:280px"></div><div class="strip"></div><div class="key"><span><i class="o"></i>Open now, with how many sites</span><span><i class="w"></i>Watched, nothing open</span></div>`;
+  const side=()=>{const n=open[sel.id];el.querySelector(".strip").innerHTML=`<div><b>${sel.name}</b>${n?`${n} site${n>1?"s":""} open now`:"Nothing open right now."}</div>${n?'<button class="btn a">See open sites</button>':""}`};
+  const draw=mount(el.querySelector(".map"),el.dataset.det,pts,g=>{const n=g.reduce((a,p)=>a+(open[p.id]||0),0);return{c:(n?"o":"w")+(g.includes(sel)?" sel":""),t:n||""}},p=>{sel=p;side();draw()});side()});
+document.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{document.documentElement.dataset.mode=b.dataset.m;document.querySelectorAll("[data-m]").forEach(x=>x.setAttribute("aria-pressed",x==b));maps.forEach(f=>f())});
+if(location.hash=="#night")document.querySelector("[data-m=night]").click();
+</script></body></html>
