@@ -10,7 +10,8 @@ import { PROVIDERS } from "../../types";
 import { search } from "../../api/search";
 import { CURATED_RECREATION_AREA_IDS } from "../../lib/curatedPlaces";
 import type { RecreationAreaResult, CampgroundResult, CampsiteResult } from "../../api/search";
-import { effectiveCoverage } from "../../lib/coverage";
+import { effectiveCoverage, type CoverageSelection } from "../../lib/coverage";
+import { WizardMap } from "./WizardMap";
 import { AreaCoverageList, CoverageTotal, SkippedCampgrounds, useAreaCoverage } from "./CoverageSummary";
 import type { ScanFormState, SelectedItem, Setter } from "./useScanFormState";
 import { formatInterval } from "../../lib/format";
@@ -72,19 +73,17 @@ export function ProviderSitesFields({ state, set }: { state: ScanFormState; set:
   const campgroundIds = resolvedCampgroundIds.map((i) => i.id);
 
   const areaCoverage = useAreaCoverage(recAreaIds);
-  const coverage = effectiveCoverage(
-    {
-      recAreaIds,
-      campgroundIds,
-      // Picked campsites carry campground_id once they come from search/resolve;
-      // "ID n" placeholders don't yet, and stay unknown until resolved.
-      campsites: resolvedCampsiteIds.map((i) => ({
-        id: i.id,
-        campgroundId: (i as Partial<CampsiteResult>).campground_id ?? null,
-      })),
-    },
-    areaCoverage.byArea,
-  );
+  const selection: CoverageSelection = {
+    recAreaIds,
+    campgroundIds,
+    // Picked campsites carry campground_id once they come from search/resolve;
+    // "ID n" placeholders don't yet, and stay unknown until resolved.
+    campsites: resolvedCampsiteIds.map((i) => ({
+      id: i.id,
+      campgroundId: (i as Partial<CampsiteResult>).campground_id ?? null,
+    })),
+  };
+  const coverage = effectiveCoverage(selection, areaCoverage.byArea);
   const campgroundNames = new Map(resolvedCampgroundIds.map((i) => [i.id, i.name]));
   const skippedCampgroundNames = coverage.skippedCampgroundIds.map((id) => campgroundNames.get(id) ?? `#${id}`);
   const narrowsBroaderLevel =
@@ -116,6 +115,11 @@ export function ProviderSitesFields({ state, set }: { state: ScanFormState; set:
         campgroundNames={campgroundNames}
         isLoading={areaCoverage.isLoading}
         isError={areaCoverage.isError}
+      />
+      <WizardMap
+        selection={selection}
+        byArea={areaCoverage.byArea}
+        onPick={(items) => set("campgroundIds", items)}
       />
       <div data-tour="narrow-campground-campsite" className="space-y-4">
         <SearchSelect
