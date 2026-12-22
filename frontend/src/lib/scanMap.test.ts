@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { AreaCoverage, CampgroundResult } from "../api/search";
+import type { ScanResult } from "../types";
 import type { CoverageSelection } from "./coverage";
 import {
-  googleMapsUrl, isLocated, mapCampgrounds, missingCampgroundIds, pinStrip, watchedCampgroundIds,
+  googleMapsUrl, isLocated, openCountsByCampground, mapCampgrounds, missingCampgroundIds, pinStrip, watchedCampgroundIds,
 } from "./scanMap";
 
 const YOSEMITE: AreaCoverage = {
@@ -116,6 +117,22 @@ describe("pinStrip", () => {
     const one = new Map([[2991, { ...YOSEMITE, covered: [YOSEMITE.covered[0]], not_monitored: [] }]]);
     expect(strip(null, sel([2991]), one)).toEqual({ title: "Watching the only campground here", text: "", action: null });
     expect(strip(1, sel([2991]), one)).toEqual({ title: "Upper Pines", text: "Watched.", action: null });
+  });
+});
+
+describe("openCountsByCampground", () => {
+  const r = (o: Partial<ScanResult>) => ({ campsite_id: "1", facility_id: "1", is_available: true, ...o }) as ScanResult;
+  it("counts open campsites per campground", () => {
+    const counts = openCountsByCampground([
+      r({}), r({ campsite_id: "2" }), r({ campsite_id: "3", is_available: false }), r({ campsite_id: "9", facility_id: "7" }),
+    ]);
+    expect([...counts]).toEqual([[1, 2], [7, 1]]);
+  });
+  it("counts a campsite once when it's open on several dates", () => {
+    expect(openCountsByCampground([r({}), r({})]).get(1)).toBe(1);
+  });
+  it("skips results with no usable campground id", () => {
+    expect(openCountsByCampground([r({ facility_id: null }), r({ facility_id: "abc" })]).size).toBe(0);
   });
 });
 

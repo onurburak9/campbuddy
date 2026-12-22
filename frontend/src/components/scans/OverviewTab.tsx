@@ -5,14 +5,15 @@ import { StatsRow } from "./StatsRow";
 import { HEALTH_CHECKS, RunHealthBar } from "./RunHealthBar";
 import { OpenSitePanel } from "./OpenSitePanel";
 import { ConfigCard } from "./ConfigCard";
+import { ScanMapCard } from "./ScanMapCard";
 import { DailyTrends } from "./DailyTrends";
 import type { Scan } from "../../types";
 
 const TREND_DAYS = 14;
 
 /**
- * The numbers, the last 30 checks, the newest open site to book, then the
- * longer view: 14 days of graphs and the scan's configuration.
+ * The numbers, the last 30 checks, the newest open site to book, where the
+ * scan looks, then the longer view: 14 days of graphs and the scan's configuration.
  */
 export function OverviewTab({ scan, showCart = false }: { scan: Scan; showCart?: boolean }) {
   const { data: stats } = useScanStats(scan.id);
@@ -34,6 +35,7 @@ export function OverviewTab({ scan, showCart = false }: { scan: Scan; showCart?:
       />
       <RunHealthBar runs={runs} lastRunSeconds={stats?.last_run_duration_seconds} />
       <OpenSitePanel results={results} />
+      <ScanMapCard scan={scan} results={results} />
       <section aria-labelledby="trends-title" className="pt-3">
         <h3 id="trends-title" className="mb-2 font-bold text-ink">Last {TREND_DAYS} days</h3>
         <DailyTrends days={daily} />

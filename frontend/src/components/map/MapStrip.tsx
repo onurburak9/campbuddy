@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { PinTone } from "../../lib/groupPins";
+import { ExternalIcon } from "../ui/icons";
 import { PinDot } from "./Pin";
 
 /** The line under a map: what's selected, where it is on Google Maps, and what you can do with it. */
@@ -19,9 +20,9 @@ export function MapStrip({ title, text, mapsUrl, children }: {
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`${title} on Google Maps (opens in a new tab)`}
-            className="text-[13px] text-good underline"
+            className="inline-flex items-center gap-1 text-[13px] text-good underline"
           >
-            Google Maps ↗
+            Google Maps <ExternalIcon className="h-3 w-3" />
           </a>
         )}
       </div>

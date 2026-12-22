@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useAllScanResults, RESULTS_PAGE_SIZE } from "../../hooks/useResults";
 import { hasGroupableResults } from "../../lib/groupResults";
 import { ResultCard, ResultRows } from "./ResultCard";
@@ -26,6 +27,13 @@ export function ResultsTab({ scanId, showCart = false }: { scanId: number; showC
   const [pageSize, setPageSize] = useState(RESULTS_PAGE_SIZE);
   const [view, setView] = useState<ViewMode>("grouped");
   const [viewInitialized, setViewInitialized] = useState(false);
+  // One campground, when the map's "See open sites" opened this tab.
+  const [params, setParams] = useSearchParams();
+  const campgroundParam = params.get("campground");
+  const campground = campgroundParam && all?.some((r) => r.facility_id === campgroundParam) ? campgroundParam : null;
+  const campgroundName = all?.find((r) => r.facility_id === campground)?.facility_name;
+  const clearCampground = () =>
+    setParams((p) => { p.delete("campground"); return p; }, { replace: true });
 
   useEffect(() => {
     if (!viewInitialized && all) {
@@ -48,12 +56,13 @@ export function ResultsTab({ scanId, showCart = false }: { scanId: number; showC
     const q = search.trim().toLowerCase();
     return (all ?? []).filter(
       (r) =>
+        (campground === null || r.facility_id === campground) &&
         (view === "flat" ? facility === "all" || r.facility_name === facility : true) &&
         (type === "all" || r.campsite_type === type) &&
         (show === "all" || r.is_available) &&
         (q === "" || `${r.site_name} ${r.facility_name}`.toLowerCase().includes(q)),
     );
-  }, [all, search, facility, type, show, view]);
+  }, [all, search, facility, type, show, view, campground]);
 
   if (isLoading) return <div className="flex justify-center py-8"><Spinner /></div>;
   // Nothing found for this scan yet, ever. (Filters that empty the list keep their own line below.)
@@ -91,6 +100,16 @@ export function ResultsTab({ scanId, showCart = false }: { scanId: number; showC
             onChange={(v) => { setFacility(v); resetPage(); }}
             options={[{ value: "all", label: "All campgrounds" }, ...facilities.map((f) => ({ value: f, label: f }))]}
           />
+        )}
+        {campground && (
+          <button
+            type="button"
+            aria-label="Show all campgrounds"
+            onClick={() => { clearCampground(); resetPage(); }}
+            className="inline-flex items-center gap-1.5 self-center rounded-full bg-good-bg px-3 py-1.5 text-sm font-semibold text-good"
+          >
+            {campgroundName} <span aria-hidden="true">×</span>
+          </button>
         )}
         <Select
           value={type}

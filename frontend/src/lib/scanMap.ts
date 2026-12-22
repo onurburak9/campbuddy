@@ -1,5 +1,6 @@
 import type { AreaCoverage, CampgroundResult } from "../api/search";
 import { pluralize, type CoverageSelection } from "./coverage";
+import type { ScanResult } from "../types";
 
 /**
  * What the campground map shows and offers, worked out from a scan's picks.
@@ -152,4 +153,16 @@ export function pinStrip(
     text: `Watched, with the other ${total - 1}.`,
     action: { label: "Watch only this one", campgroundIds: [tapped.id] },
   };
+}
+
+/** Open campsites per campground, from a scan's results. A site open on several dates counts once. */
+export function openCountsByCampground(results: ScanResult[]): Map<number, number> {
+  const sites = new Map<number, Set<string>>();
+  for (const r of results) {
+    const id = Number(r.facility_id);
+    if (!r.is_available || !r.facility_id || !Number.isInteger(id)) continue;
+    if (!sites.has(id)) sites.set(id, new Set());
+    sites.get(id)!.add(r.campsite_id);
+  }
+  return new Map([...sites].map(([id, set]) => [id, set.size]));
 }

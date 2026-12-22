@@ -1,5 +1,5 @@
 import { test, expect, type Page } from "@playwright/test";
-import { YOSEMITE, fillWindow, isoDaysFromToday, mockApi, openWizard, type CreatedScanBody } from "./support/app";
+import { YOSEMITE, fillWindow, isoDaysFromToday, makeResult, makeScan, mockApi, openWizard, type CreatedScanBody } from "./support/app";
 
 // Issue #28: campgrounds on a map, to pick from in the wizard and to see where sites are open.
 const COVERAGE = [{
@@ -57,4 +57,29 @@ test("works at phone width, including a campground with no location", async ({ p
   await map.getByRole("button", { name: "Watch only this one" }).click();
   await expect(page.getByTestId("coverage-total")).toContainText("1 campground");
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+});
+
+test("shows where sites are open on the scan page, and goes to them", async ({ page }) => {
+  await mockApi(page, undefined, {
+    scans: [makeScan()],
+    results: [
+      makeResult(),
+      makeResult({ id: 2, campsite_id: "2001", facility_id: "232446", facility_name: "Wawona", site_name: "Site 7" }),
+    ],
+  });
+  await stubCoverage(page);
+  await page.goto("/scans/22");
+
+  const card = page.getByRole("region", { name: "Where we're looking" });
+  await card.getByRole("button", { name: "Upper Pines, 1 site open" }).click();
+  await expect(card.getByRole("status")).toContainText("1 site open now");
+  await card.getByRole("link", { name: "See open sites" }).click();
+
+  await expect(page).toHaveURL(/\/scans\/22\/results\?campground=232447$/);
+  await expect(page.getByText("Site 042")).toBeVisible();
+  await expect(page.getByText("Site 7")).toBeHidden();
+  await expect(page.locator("summary").filter({ hasText: /^.?Wawona/ })).toBeHidden();
+  await page.getByRole("button", { name: "Show all campgrounds" }).click();
+  // Back to every campground, grouped and folded as usual.
+  await expect(page.locator("summary").filter({ hasText: /^.?Wawona/ })).toBeVisible();
 });

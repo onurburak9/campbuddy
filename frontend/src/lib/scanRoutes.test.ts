@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseScanId, parseScanTab, scanPath } from "./scanRoutes";
+import { campgroundResultsPath, parseScanId, parseScanTab, scanPath } from "./scanRoutes";
 
 describe("scanPath", () => {
   it("leaves the tab off for Overview", () => {
@@ -12,6 +12,10 @@ describe("scanPath", () => {
     expect(scanPath(7, "runs")).toBe("/scans/7/runs");
     expect(scanPath(7, "settings")).toBe("/scans/7/settings");
   });
+});
+
+describe("campgroundResultsPath", () => {
+  it("opens Results on one campground", () => expect(campgroundResultsPath(7, 232447)).toBe("/scans/7/results?campground=232447"));
 });
 
 describe("parseScanId", () => {
