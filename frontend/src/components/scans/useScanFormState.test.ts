@@ -60,6 +60,19 @@ describe("useScanFormState", () => {
     expect(result.current.state.equipmentTypes).toEqual(["rv"]);
   });
 
+  it("sends site_preferences as null when none are picked", () => {
+    const { result } = renderHook(() => useScanFormState());
+    expect(result.current.toScanCreatePayload().site_preferences).toBeNull();
+  });
+
+  it("pre-fills site preferences, and clearing them sends null on update", () => {
+    const scan = { site_preferences: { shade: "must", water: "nice" } } as unknown as Scan;
+    const { result } = renderHook(() => useScanFormState(scan));
+    expect(result.current.toScanUpdatePayload().site_preferences).toEqual({ shade: "must", water: "nice" });
+    act(() => result.current.set("sitePreferences", {}));
+    expect(result.current.toScanUpdatePayload().site_preferences).toBeNull();
+  });
+
   it("pre-fills id fields from an existing scan with a fallback 'ID {n}' label", () => {
     const scan = {
       rec_area_ids: [2991],

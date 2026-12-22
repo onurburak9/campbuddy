@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { useScanFormState } from "./useScanFormState";
 import { ProviderSitesFields, NotificationsFields } from "./ScanForm";
 import { DatesFiltersFields, windowNights } from "./DatesFiltersFields";
+import { SitePreferencesFields } from "./SitePreferencesFields";
 import { useScanPlaces } from "./scanPlaces";
 import { Button } from "../ui/Button";
 import { Toggle } from "../ui/Toggle";
@@ -10,6 +11,7 @@ import { useUpdateScan } from "../../hooks/useScans";
 import { useAuth } from "../../contexts/AuthContext";
 import { describeSearch } from "../../lib/describeSearch";
 import { EQUIPMENT_TYPE_LABELS } from "../../lib/equipmentTypes";
+import { describeSitePreferences } from "../../lib/sitePreferences";
 import { formatInterval, maskEmail } from "../../lib/format";
 import type { Scan, ScanUpdatePayload } from "../../types";
 
@@ -78,6 +80,8 @@ function WhatWeWatch({ scan, onEdit, saved, editDisabled }: {
         <dd className="mb-2 font-semibold text-ink sm:mb-0">{when || "—"}</dd>
         <dt className="text-soft">Gear</dt>
         <dd className="mb-2 font-semibold text-ink sm:mb-0">{gear}</dd>
+        <dt className="text-soft">Site</dt>
+        <dd className="mb-2 font-semibold text-ink sm:mb-0">{describeSitePreferences(scan.site_preferences)}</dd>
         <dt className="text-soft">Check every</dt>
         <dd className="font-code font-semibold text-ink">{formatInterval(scan.polling_interval)}</dd>
       </dl>
@@ -178,6 +182,7 @@ function EditScan({ scan, onDone }: { scan: Scan; onDone: (saved: boolean) => vo
         <div className="max-w-xl space-y-6">
           <ProviderSitesFields state={form.state} set={form.set} />
           <DatesFiltersFields state={form.state} set={form.set} />
+          <SitePreferencesFields value={form.state.sitePreferences} onChange={(v) => form.set("sitePreferences", v)} />
           <NotificationsFields
             state={form.state}
             set={form.set}

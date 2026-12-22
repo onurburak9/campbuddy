@@ -1,6 +1,7 @@
 import { dateRange, formatInterval } from "../../lib/format";
 import { describeSearch } from "../../lib/describeSearch";
 import { EQUIPMENT_TYPE_LABELS } from "../../lib/equipmentTypes";
+import { describeSitePreferences } from "../../lib/sitePreferences";
 import { cn } from "../../lib/cn";
 import { search } from "../../api/search";
 import { useResolvedItems, useResolvedNames } from "../../hooks/useResolvedNames";
@@ -183,6 +184,7 @@ export function ConfigCard({ scan }: { scan: Scan }) {
             ? scan.equipment_types.map((t) => EQUIPMENT_TYPE_LABELS[t]).join(", ")
             : "Any"}
         </Row>
+        <Row label="Site">{describeSitePreferences(scan.site_preferences)}</Row>
         <Row label="Polling">every {formatInterval(scan.polling_interval)}</Row>
         <Row label="Notifications">{notifs}</Row>
       </div>

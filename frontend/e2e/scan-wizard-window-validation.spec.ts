@@ -25,7 +25,7 @@ test.describe("scan wizard — search window validation", () => {
 
     await expect(page.getByText("Add at least one search window with start and end dates.")).toBeVisible();
     await expect(page.getByRole("button", { name: /add window/i })).toBeVisible();
-    await expect(page.getByLabel("Polling interval")).toBeHidden();
+    await expect(page.getByRole("heading", { name: "What matters at the site?" })).toBeHidden();
   });
 
   test("blocks advancing when a window is missing its end date", async ({ page }) => {
@@ -36,7 +36,7 @@ test.describe("scan wizard — search window validation", () => {
     await page.getByRole("button", { name: /^Next:/ }).click();
 
     await expect(page.getByText("Add at least one search window with start and end dates.")).toBeVisible();
-    await expect(page.getByLabel("Polling interval")).toBeHidden();
+    await expect(page.getByRole("heading", { name: "What matters at the site?" })).toBeHidden();
   });
 
   test("blocks advancing when every window has already ended", async ({ page }) => {
@@ -54,7 +54,7 @@ test.describe("scan wizard — search window validation", () => {
     await page.getByRole("button", { name: /^Next:/ }).click();
 
     await expect(page.getByText("At least one search window must end today or later.")).toBeVisible();
-    await expect(page.getByLabel("Polling interval")).toBeHidden();
+    await expect(page.getByRole("heading", { name: "What matters at the site?" })).toBeHidden();
   });
 
   test("advances once a future window is added, and clears the error", async ({ page }) => {
@@ -65,7 +65,7 @@ test.describe("scan wizard — search window validation", () => {
     await fillWindow(page, 0, isoDaysFromToday(14), isoDaysFromToday(16));
     await page.getByRole("button", { name: /^Next:/ }).click();
 
-    await expect(page.getByLabel("Polling interval")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What matters at the site?" })).toBeVisible();
     await expect(page.getByText("Add at least one search window with start and end dates.")).toBeHidden();
   });
 
@@ -74,7 +74,8 @@ test.describe("scan wizard — search window validation", () => {
     const end = isoDaysFromToday(16);
     await page.getByRole("button", { name: /add window/i }).click();
     await fillWindow(page, 0, start, end);
-    await page.getByRole("button", { name: /^Next:/ }).click();
+    await page.getByRole("button", { name: "Next: the site" }).click();
+    await page.getByRole("button", { name: "Next: how we tell you" }).click();
 
     const [request] = await Promise.all([
       page.waitForRequest((r) => r.url().includes("/api/v1/scans") && r.method() === "POST"),
@@ -82,5 +83,6 @@ test.describe("scan wizard — search window validation", () => {
     ]);
 
     expect(request.postDataJSON().search_windows).toEqual([{ start_date: start, end_date: end }]);
+    expect(request.postDataJSON().site_preferences).toBeNull();
   });
 });
