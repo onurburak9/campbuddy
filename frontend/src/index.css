@@ -63,6 +63,15 @@
     /* Scan list */
     --listbg: #ffffff;
     --listitem: #eef5fa;
+    /* Campground map: the ground under the pins, and the pins (the same in both modes) */
+    --map-land: #f1f2ea;
+    --map-park: #dfeed6;
+    --map-wood: #c3dbb9;
+    --map-water: #93c7ea;
+    --map-road: #ffffff;
+    --map-road-edge: #b3b9a6;
+    --pin: #2e6f40;
+    --pin-off: #6d776f;
   }
 
   [data-mode="night"] {
@@ -93,6 +102,12 @@
     --rail-on: rgba(240, 239, 237, 0.12);
     --listbg: #111933;
     --listitem: #1a2342;
+    --map-land: #1a2342;
+    --map-park: #1c3345;
+    --map-wood: #234340;
+    --map-water: #3a6fa0;
+    --map-road: #66739c;
+    --map-road-edge: #222d50;
   }
 
   body {

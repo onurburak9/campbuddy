@@ -75,4 +75,18 @@ export const TOKEN_GROUPS: TokenGroup[] = [
       { name: "--listitem", use: "open scan" },
     ],
   },
+  {
+    title: "Campground map",
+    note: "Quiet ground so the pins stand out. Pins keep their colors day and night; an open site's pin is --accent.",
+    tokens: [
+      { name: "--map-land", use: "land" },
+      { name: "--map-park", use: "parks and forests" },
+      { name: "--map-wood", use: "trees" },
+      { name: "--map-water", use: "water" },
+      { name: "--map-road", use: "roads" },
+      { name: "--map-road-edge", use: "road edges" },
+      { name: "--pin", use: "watched campground" },
+      { name: "--pin-off", use: "can't be booked online" },
+    ],
+  },
 ];
