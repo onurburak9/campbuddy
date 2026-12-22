@@ -56,7 +56,7 @@ describe("WizardMap", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Watching all 3 campgrounds");
     await userEvent.click(screen.getByRole("button", { name: "pin Upper Pines" }));
     expect(onPick).not.toHaveBeenCalled();
-    expect(screen.getByRole("status")).toHaveTextContent("Upper PinesWatched, with the other 2.");
+    expect(screen.getByRole("status")).toHaveTextContent("Upper PinesWatched, along with 2 others.");
   });
 
   it("narrows to one campground from the button", async () => {
@@ -102,7 +102,7 @@ describe("WizardMap", () => {
     const key = () => within(screen.getByRole("list", { name: "Map key" })).getAllByRole("listitem").map((li) => li.textContent);
     expect(key()).toEqual(["Watched", "2Close together, tap to zoom in"]);
     show(sel([2991], [2]));
-    expect(key()).toEqual(["Watched", "Not picked", "2Close together, tap to zoom in"]);
+    expect(key()).toEqual(["Watched", "Not watched", "2Close together, tap to zoom in"]);
   });
 
   it("shows nothing when no campground has a location", () => {

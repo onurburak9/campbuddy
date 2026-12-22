@@ -10,7 +10,7 @@ import { Button } from "../ui/Button";
 
 const KEY: { tone: PinTone; label: string }[] = [
   { tone: "watched", label: "Watched" },
-  { tone: "available", label: "Not picked" },
+  { tone: "available", label: "Not watched" },
   { tone: "unmonitored", label: "Can't be booked online" },
 ];
 

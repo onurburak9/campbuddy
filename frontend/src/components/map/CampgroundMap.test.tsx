@@ -60,7 +60,7 @@ describe("CampgroundMap", () => {
     render(<CampgroundMap campgrounds={[UPPER, WAWONA]} selectedId={null} onSelect={onSelect} />);
     await userEvent.click(await screen.findByRole("button", { name: "Upper Pines, watched" }));
     expect(onSelect).toHaveBeenCalledWith(1);
-    expect(screen.getByRole("button", { name: "Wawona, not picked" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wawona, not watched" })).toBeInTheDocument();
   });
 
   it("shows which pin is selected", async () => {
@@ -77,7 +77,7 @@ describe("CampgroundMap", () => {
   it("lists campgrounds without a location, and they can be picked there", async () => {
     const onSelect = vi.fn();
     render(<CampgroundMap campgrounds={[UPPER, HORSE]} selectedId={null} onSelect={onSelect} />);
-    const list = screen.getByText(/Not on the map:/);
+    const list = screen.getByText(/No location from Recreation.gov:/);
     await userEvent.click(within(list).getByRole("button", { name: "Tuolumne Horse" }));
     expect(onSelect).toHaveBeenCalledWith(3);
   });

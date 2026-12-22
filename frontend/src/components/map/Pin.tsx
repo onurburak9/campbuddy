@@ -17,7 +17,8 @@ export function PinDot({ tone, text = "", selected = false }: { tone: PinTone; t
         "grid place-items-center rounded-full border-[2.5px] font-bold leading-none shadow-md",
         text ? "h-[26px] min-w-[26px] px-1.5 text-[13px]" : tone === "unmonitored" ? "h-3 w-3" : "h-[18px] w-[18px]",
         TONES[tone],
-        selected && "outline outline-[3px] outline-offset-1 outline-focus",
+        // Ink, not orange: on the scan page orange means a site is open.
+        selected && "outline outline-[3px] outline-offset-1 outline-ink",
       )}
     >
       {text}

@@ -29,13 +29,13 @@ test("picks a campground from its pin, and creates the scan with it", async ({ p
 
   await page.getByRole("button", { name: "Wawona, watched" }).click();
   const map = page.getByTestId("wizard-map");
-  await expect(map).toContainText("Watched, with the other 2.");
+  await expect(map).toContainText("Watched, along with 2 others.");
   await expect(page.getByTestId("coverage-total")).toContainText("3 campgrounds");
   await expect(map.getByRole("link", { name: /Wawona on Google Maps/ })).toHaveAttribute("target", "_blank");
 
   await map.getByRole("button", { name: "Watch only this one" }).click();
   await expect(page.getByTestId("coverage-total")).toContainText("1 campground");
-  await expect(page.getByRole("button", { name: "Upper Pines, not picked" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Upper Pines, not watched" })).toBeVisible();
 
   await page.getByRole("button", { name: /^Next:/ }).click();
   await page.getByRole("button", { name: /add window/i }).click();

@@ -1,6 +1,6 @@
 import type { MapCampground } from "../../lib/scanMap";
 
-/** "Not on the map: A, B", where each name can be picked like a pin. */
+/** "No location from Recreation.gov: A, B", where each name can be picked like a pin. */
 export function NameButtons({ intro, campgrounds, selectedId, onSelect }: {
   intro: string; campgrounds: MapCampground[]; selectedId: number | null; onSelect: (id: number) => void;
 }) {

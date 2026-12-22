@@ -22,7 +22,7 @@ lists and the Campgrounds field stay, and the map and that field stay in sync.
 | Pin | Meaning |
 |---|---|
 | Green, filled | Watched: this scan polls it |
-| White, green ring | Bookable, but not picked |
+| White, green ring | Bookable, but not watched |
 | Small, gray | Can't be booked online, so we can't watch it |
 
 Tapping a pin never changes the scan. It fills a strip under the map with the name, its state and
@@ -33,11 +33,11 @@ one button. This matters because picking any campground replaces the whole area
 |---|---|---|
 | Nothing tapped, whole area watched | **Watching all 16 campgrounds** Tap a pin if you only want some of them. | none |
 | Nothing tapped, some picked | **Watching 2 of 16** Tap another pin to add it. | Watch all 16 |
-| Tapped, whole area watched | **Upper Pines** Watched, with the other 15. | Watch only this one |
-| Tapped, some picked, not this one | **Wawona** Not picked. | Watch this one too |
+| Tapped, whole area watched | **Upper Pines** Watched, along with 15 others. | Watch only this one |
+| Tapped, some picked, not this one | **Wawona** Not watched. | Watch this one too |
 | Tapped, picked with others | **Wawona** Watched. | Stop watching |
-| Tapped, the only pick, area selected | **Wawona** Watched. | Watch all 16 instead |
-| Tapped, the only pick, no area | **Wawona** Watched. | Stop watching |
+| Tapped, the only pick, area selected | **Wawona** The only campground this scan watches. | Watch all 16 instead |
+| Tapped, the only pick, no area | **Wawona** The only campground this scan watches. | Stop watching |
 | Tapped, not bookable | **Dardanelle** First come, first served. We can't watch it. | none |
 | Tapped, `disabled` on Recreation.gov | **Name** Not open for booking right now. We can't watch it. | none |
 | Campsites picked | **Watching 2 campsites** You picked campsites, so only those are scanned. | none |
@@ -57,7 +57,7 @@ Results filtered to that campground (`/scans/22/results?campground=232447`) with
 - **Overlapping pins** join into one showing how many campgrounds it holds, or "1/4" when only one of
   four bookable ones is watched. Campgrounds that can't be booked never count in it. On the scan page
   the number is always open sites. Tapping a joined pin zooms in; at full zoom it lists its members.
-- **Campgrounds with no location** are listed as "Not on the map: ..." and work like pins. In a live
+- **Campgrounds with no location** are listed as "No location from Recreation.gov: ..." and work like pins. In a live
   sample of four areas on 2026-12-22, 8 of 111 polled campgrounds had none (2 of Yosemite's 16).
 - **No located campground at all:** no map.
 - **The map can't load** (blocked, no WebGL): one line, "The map couldn't load. Everything else here

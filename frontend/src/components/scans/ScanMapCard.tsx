@@ -53,8 +53,9 @@ export function ScanMapCard({ scan, results }: { scan: Scan; results: ScanResult
         </MapStrip>
         <MapKey
           items={[
-            ...(anyOpen ? [{ tone: "open" as const, text: "3", label: "Open now, with how many sites" }] : []),
+            ...(anyOpen ? [{ tone: "open" as const, text: "1", label: "Open now: the number is open sites" }] : []),
             { tone: "watched" as const, label: anyOpen ? "Watched, nothing open" : "Watched" },
+            ...(watched.filter(isLocated).length > 1 ? [{ tone: "watched" as const, text: "2", label: "Close together, tap to zoom in" }] : []),
           ]}
         />
       </div>

@@ -13,6 +13,8 @@ import { NameButtons } from "./NameButtons";
 import { Pin } from "./Pin";
 
 const MAX_ZOOM = 14;
+// More room on the right, where the zoom buttons sit, so they never cover a pin.
+const FIT_PADDING = { top: 44, bottom: 44, left: 44, right: 76 };
 
 interface Located { id: number; latitude: number; longitude: number }
 
@@ -66,7 +68,7 @@ export default function MapCanvas({ campgrounds, selectedId, onSelect, openCount
         container: container.current!,
         style: styleFor(container.current!),
         bounds: boundsOf(located),
-        fitBoundsOptions: { padding: 44, maxZoom: 12 },
+        fitBoundsOptions: { padding: FIT_PADDING, maxZoom: 12 },
         maxZoom: MAX_ZOOM,
         // One finger scrolls the page, two move the map.
         cooperativeGestures: true,
@@ -90,7 +92,7 @@ export default function MapCanvas({ campgrounds, selectedId, onSelect, openCount
     if (!map || fitted.current === where) return;
     fitted.current = where;
     setHere([]);
-    map.fitBounds(boundsOf(located), { padding: 44, maxZoom: 12 });
+    map.fitBounds(boundsOf(located), { padding: FIT_PADDING, maxZoom: 12 });
   }, [map, where, located]);
 
   useEffect(() => {
@@ -113,7 +115,7 @@ export default function MapCanvas({ campgrounds, selectedId, onSelect, openCount
       setHere([]);
       onSelect(group[0].id);
     } else if (map!.getZoom() >= MAX_ZOOM - 0.01) setHere(group.map((c) => c.id));
-    else map!.fitBounds(boundsOf(group), { padding: 70, maxZoom: MAX_ZOOM });
+    else map!.fitBounds(boundsOf(group), { padding: { ...FIT_PADDING, top: 70, bottom: 70, left: 70 }, maxZoom: MAX_ZOOM });
   }
 
   const listed = located.filter((c) => here.includes(c.id));

@@ -25,7 +25,7 @@ export type PinTone = PinKind | "open";
 
 const ALONE: Record<PinKind, string> = {
   watched: "watched",
-  available: "not picked",
+  available: "not watched",
   unmonitored: "can't be booked online",
 };
 
@@ -43,14 +43,14 @@ export function pinFace(group: MapCampground[], openCounts?: Map<number, number>
     const open = group.reduce((sum, c) => sum + (openCounts.get(c.id) ?? 0), 0);
     return open
       ? { tone: "open", text: String(open), label: `${name}, ${pluralize(open, "site")} open${suffix}` }
-      : { tone: "watched", text: "", label: `${name}, nothing open${suffix}` };
+      : { tone: "watched", text: joined ? String(group.length) : "", label: `${name}, nothing open${suffix}` };
   }
 
   if (!joined) return { tone: first.kind, text: "", label: `${name}, ${ALONE[first.kind]}` };
   const bookable = group.filter((c) => c.kind !== "unmonitored").length;
   const watched = group.filter((c) => c.kind === "watched").length;
   if (!bookable) return { tone: "unmonitored", text: String(group.length), label: `${name}, none can be booked online${suffix}` };
-  if (!watched) return { tone: "available", text: String(bookable), label: `${name}, none picked${suffix}` };
+  if (!watched) return { tone: "available", text: String(bookable), label: `${name}, none watched${suffix}` };
   return {
     tone: "watched",
     text: watched < bookable ? `${watched}/${bookable}` : String(bookable),

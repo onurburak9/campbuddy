@@ -86,10 +86,10 @@ describe("pinStrip", () => {
   it.each([
     [null, sel([2991]), "Watching all 3 campgrounds", "Tap a pin if you only want some of them.", null, null],
     [null, sel([2991], [2]), "Watching 1 of 3", "Tap another pin to add it.", "Watch all 3", []],
-    [1, sel([2991]), "Upper Pines", "Watched, with the other 2.", "Watch only this one", [1]],
-    [1, sel([2991], [2]), "Upper Pines", "Not picked.", "Watch this one too", [2, 1]],
+    [1, sel([2991]), "Upper Pines", "Watched, along with 2 others.", "Watch only this one", [1]],
+    [1, sel([2991], [2]), "Upper Pines", "Not watched.", "Watch this one too", [2, 1]],
     [2, sel([2991], [2, 1]), "Wawona", "Watched.", "Stop watching", [1]],
-    [2, sel([2991], [2]), "Wawona", "Watched.", "Watch all 3 instead", []],
+    [2, sel([2991], [2]), "Wawona", "The only campground this scan watches.", "Watch all 3 instead", []],
     [9, sel([2991]), "Dardanelle", "First come, first served. We can't watch it.", null, null],
     [8, sel([2991]), "Closed Creek", "Not open for booking right now. We can't watch it.", null, null],
     [null, sel([2991], [], site), "Watching 1 campsite", "You picked campsites, so only those are scanned.", null, null],
@@ -101,7 +101,7 @@ describe("pinStrip", () => {
 
   it("can stop watching the last pick when there is no area to fall back to", () => {
     const s = strip(77, sel([], [77]), undefined, [OUTSIDE]);
-    expect([s.text, s.action]).toEqual(["Watched.", { label: "Stop watching", campgroundIds: [] }]);
+    expect([s.text, s.action]).toEqual(["The only campground this scan watches.", { label: "Stop watching", campgroundIds: [] }]);
   });
   it("can remove a pick that turned out not to be bookable", () => {
     expect(strip(9, sel([2991], [2, 9])).action).toEqual({ label: "Remove it", campgroundIds: [2] });

@@ -44,7 +44,7 @@ export function CampgroundMap({ className = "h-[340px]", ...props }: CampgroundM
         </Suspense>
       </MapBoundary>
       {unlocated.length > 0 && (
-        <NameButtons intro="Not on the map:" campgrounds={unlocated} selectedId={props.selectedId} onSelect={props.onSelect} />
+        <NameButtons intro="No location from Recreation.gov:" campgrounds={unlocated} selectedId={props.selectedId} onSelect={props.onSelect} />
       )}
     </div>
   );

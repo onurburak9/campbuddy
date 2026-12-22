@@ -140,17 +140,17 @@ export function pinStrip(
   if (picked)
     return {
       title,
-      text: "Watched.",
+      text: without.length ? "Watched." : "The only campground this scan watches.",
       action: {
         label: !without.length && total ? (total === 1 ? "Watch the whole area" : `Watch all ${total} instead`) : "Stop watching",
         campgroundIds: without,
       },
     };
-  if (picks.length) return { title, text: "Not picked.", action: { label: "Watch this one too", campgroundIds: [...picks, tapped.id] } };
+  if (picks.length) return { title, text: "Not watched.", action: { label: "Watch this one too", campgroundIds: [...picks, tapped.id] } };
   if (total === 1) return { title, text: "Watched.", action: null };
   return {
     title,
-    text: `Watched, with the other ${total - 1}.`,
+    text: `Watched, along with ${total - 1} ${total - 1 === 1 ? "other" : "others"}.`,
     action: { label: "Watch only this one", campgroundIds: [tapped.id] },
   };
 }

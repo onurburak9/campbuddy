@@ -26,11 +26,11 @@ const many = (n: number, kind: PinKind) => Array.from({ length: n }, () => cg(ki
 describe("pinFace in the wizard", () => {
   it.each([
     [[cg("watched", "Upper Pines")], "watched", "", "Upper Pines, watched"],
-    [[cg("available", "Wawona")], "available", "", "Wawona, not picked"],
+    [[cg("available", "Wawona")], "available", "", "Wawona, not watched"],
     [[cg("unmonitored", "Dardanelle")], "unmonitored", "", "Dardanelle, can't be booked online"],
     [many(4, "watched"), "watched", "4", "4 campgrounds, 4 watched. Zoom in"],
     [[...many(1, "watched"), ...many(3, "available")], "watched", "1/4", "4 campgrounds, 1 watched. Zoom in"],
-    [many(2, "available"), "available", "2", "2 campgrounds, none picked. Zoom in"],
+    [many(2, "available"), "available", "2", "2 campgrounds, none watched. Zoom in"],
     [[...many(2, "watched"), ...many(5, "unmonitored")], "watched", "2", "7 campgrounds, 2 watched. Zoom in"],
     [many(3, "unmonitored"), "unmonitored", "3", "3 campgrounds, none can be booked online. Zoom in"],
   ])("%#", (group, tone, text, label) => expect(pinFace(group)).toEqual({ tone, text, label }));
@@ -44,7 +44,7 @@ describe("pinFace on the scan page", () => {
     [[a], [[1, 1]], "open", "1", "Upper Pines, 1 site open"],
     [[a], [], "watched", "", "Upper Pines, nothing open"],
     [[a, b], [[1, 3], [2, 1]], "open", "4", "2 campgrounds, 4 sites open. Zoom in"],
-    [[a, b], [], "watched", "", "2 campgrounds, nothing open. Zoom in"],
+    [[a, b], [], "watched", "2", "2 campgrounds, nothing open. Zoom in"],
   ] as [MapCampground[], [number, number][], string, string, string][])("%#", (group, open, tone, text, label) =>
     expect(pinFace(group, new Map(open))).toEqual({ tone, text, label }));
 });
