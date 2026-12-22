@@ -72,12 +72,19 @@ export default function MapCanvas({ campgrounds, selectedId, onSelect, openCount
         maxZoom: MAX_ZOOM,
         // One finger scrolls the page, two move the map.
         cooperativeGestures: true,
+        // Flat and north-up: with no compass there'd be no way back from a two-finger twist,
+        // and tilting would leave the pin groups measured for the old view.
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        maxPitch: 0,
         attributionControl: { compact: false },
       });
     } catch (e) {
       setFailure(e ?? new Error("map failed to start"));
       return;
     }
+    created.touchZoomRotate.disableRotation();
     created.addControl(new NavigationControl({ showCompass: false }), "top-right");
     const regroup = () => { setView((v) => v + 1); };
     created.on("zoomend", regroup);

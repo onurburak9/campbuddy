@@ -103,6 +103,12 @@ describe("pinStrip", () => {
     const s = strip(77, sel([], [77]), undefined, [OUTSIDE]);
     expect([s.text, s.action]).toEqual(["The only campground this scan watches.", { label: "Stop watching", campgroundIds: [] }]);
   });
+  it("says so when no campground in the area can be booked online", () => {
+    const firstCome = new Map([[2991, { rec_area_id: 2991, covered: [], not_monitored: YOSEMITE.not_monitored }]]);
+    expect(strip(null, sel([2991]), firstCome)).toEqual({
+      title: "Nothing here to watch", text: "None of these campgrounds can be booked online.", action: null,
+    });
+  });
   it("can remove a pick that turned out not to be bookable", () => {
     expect(strip(9, sel([2991], [2, 9])).action).toEqual({ label: "Remove it", campgroundIds: [2] });
   });

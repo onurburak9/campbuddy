@@ -70,6 +70,12 @@ describe("ScanMapCard", () => {
     expect(screen.getByRole("link", { name: /Wawona on Google Maps/ })).toHaveAttribute("target", "_blank");
   });
 
+  it("keys no open pin when the only open site is at a campground it no longer watches", async () => {
+    show([result({ facility_id: "555", facility_name: "Old Pick" })]);
+    expect(await screen.findByRole("status")).toHaveTextContent("Nothing open right now.");
+    expect(screen.queryByText("Open now: the number is open sites")).toBeNull();
+  });
+
   it("says nothing is open, and offers no link, when nothing is", async () => {
     show([result({ is_available: false })]);
     expect(await screen.findByRole("status")).toHaveTextContent("Watching 2 campgroundsNothing open right now.");

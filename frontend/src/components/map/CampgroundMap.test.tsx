@@ -11,7 +11,8 @@ import { CampgroundMap } from "./CampgroundMap";
 const lib = vi.hoisted(() => ({
   zoom: 9,
   broken: false,
-  maps: [] as { fitBounds: ReturnType<typeof vi.fn>; setStyle: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn> }[],
+  maps: [] as { fitBounds: ReturnType<typeof vi.fn>; setStyle: ReturnType<typeof vi.fn>; remove: ReturnType<typeof vi.fn>;
+    options: Record<string, unknown>; touchZoomRotate: { disableRotation: ReturnType<typeof vi.fn> } }[],
 }));
 
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
@@ -22,7 +23,10 @@ vi.mock("maplibre-gl", () => {
     remove = vi.fn();
     addControl = vi.fn();
     on = vi.fn();
-    constructor() {
+    options: Record<string, unknown>;
+    touchZoomRotate = { disableRotation: vi.fn() };
+    constructor(options: Record<string, unknown>) {
+      this.options = options;
       if (lib.broken) throw new Error("no WebGL");
       lib.maps.push(this);
     }
@@ -61,6 +65,13 @@ describe("CampgroundMap", () => {
     await userEvent.click(await screen.findByRole("button", { name: "Upper Pines, watched" }));
     expect(onSelect).toHaveBeenCalledWith(1);
     expect(screen.getByRole("button", { name: "Wawona, not watched" })).toBeInTheDocument();
+  });
+
+  it("keeps the map flat and facing north, since there is no button to undo a twist", async () => {
+    render(<CampgroundMap campgrounds={[UPPER, WAWONA]} selectedId={null} onSelect={() => {}} />);
+    await screen.findByRole("button", { name: /Upper Pines/ });
+    expect(lib.maps[0].options).toMatchObject({ dragRotate: false, pitchWithRotate: false, touchPitch: false, maxPitch: 0 });
+    expect(lib.maps[0].touchZoomRotate.disableRotation).toHaveBeenCalled();
   });
 
   it("shows which pin is selected", async () => {

@@ -27,7 +27,8 @@ export function ScanMapCard({ scan, results }: { scan: Scan; results: ScanResult
 
   const selected = watched.find((c) => c.id === (tappedId ?? newestOpen)) ?? null;
   const open = selected ? openCounts.get(selected.id) ?? 0 : 0;
-  const anyOpen = openCounts.size > 0;
+  // Only open sites at watched campgrounds have a pin to point at.
+  const anyOpen = watched.some((c) => (openCounts.get(c.id) ?? 0) > 0);
 
   return (
     <section aria-labelledby="scan-map-title" className="rounded-[18px] border border-line bg-surface px-5 py-[18px]">

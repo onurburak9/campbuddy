@@ -114,6 +114,8 @@ export function pinStrip(
     return { title: tapped?.name ?? `Watching ${pluralize(sel.campsites.length, "campsite")}`, text: CAMPSITES_ONLY, action: null };
 
   if (!tapped) {
+    if (!picks.length && !total)
+      return { title: "Nothing here to watch", text: "None of these campgrounds can be booked online.", action: null };
     if (!picks.length)
       return total === 1
         ? { title: "Watching the only campground here", text: "", action: null }
