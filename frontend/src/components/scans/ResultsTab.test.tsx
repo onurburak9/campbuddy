@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MemoryRouter } from "react-router-dom";
 import { server } from "../../test/server";
 import { ResultsTab } from "./ResultsTab";
 
@@ -19,10 +20,33 @@ const rows = [
   mk(3, "Moraine", "RV", "Loop A"),
 ];
 
-function wrap(ui: React.ReactNode) {
+function wrap(ui: React.ReactNode, url = "/scans/7/results") {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={qc}>{ui}</QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={qc}><MemoryRouter initialEntries={[url]}>{ui}</MemoryRouter></QueryClientProvider>,
+  );
 }
+
+describe("ResultsTab (one campground, from the map)", () => {
+  const withIds = rows.map((r) => ({ ...r, facility_id: r.facility_name === "Moraine" ? "11" : "22" }));
+
+  it.each(["grouped", "flat"])("shows only that campground in the %s view, until the chip is cleared", async (view) => {
+    server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json(withIds)));
+    wrap(<ResultsTab scanId={7} />, "/scans/7/results?campground=22");
+    await waitFor(() => expect(screen.getByText("Site 7")).toBeInTheDocument());
+    if (view === "flat") await userEvent.click(screen.getByRole("button", { name: "Flat" }));
+    expect(screen.queryByText("Site 42")).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Show all campgrounds" }));
+    expect(screen.getByText("Site 42")).toBeInTheDocument();
+  });
+
+  it("ignores a campground that has no results", async () => {
+    server.use(http.get("/api/v1/scans/7/results", () => HttpResponse.json(withIds)));
+    wrap(<ResultsTab scanId={7} />, "/scans/7/results?campground=999");
+    await waitFor(() => expect(screen.getByText("Site 42")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: "Show all campgrounds" })).toBeNull();
+  });
+});
 
 describe("ResultsTab (client-side filtering)", () => {
   it("renders all results, then filters by search and by facility", async () => {

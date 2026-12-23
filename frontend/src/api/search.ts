@@ -12,11 +12,16 @@ export interface CampgroundResult {
   name: string;
   recreation_area: string;
   recreation_area_id: number;
+  /** Null when Recreation.gov has no location for the campground. */
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface CoverageCampground {
   id: number;
   name: string;
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 export interface AreaCoverage {

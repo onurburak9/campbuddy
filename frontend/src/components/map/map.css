@@ -1,0 +1,10 @@
+/* MapLibre's own controls, in our tokens. */
+.campground-map .maplibregl-map { font: inherit; }
+.campground-map .maplibregl-ctrl-group,
+.campground-map .maplibregl-ctrl-attrib.maplibregl-ctrl {
+  background-color: var(--surface);
+}
+.campground-map .maplibregl-ctrl-group button + button { border-top-color: var(--line-strong); }
+[data-mode="night"] .campground-map .maplibregl-ctrl-icon { filter: invert(1); }
+.campground-map .maplibregl-ctrl-attrib { font-size: 10px; color: var(--soft); }
+.campground-map .maplibregl-ctrl-attrib a { color: var(--soft); }

@@ -74,6 +74,12 @@ export async function mockApi(
     localStorage.setItem("campbuddy:tour-seen:wizard-dates", "1");
   });
 
+  // The campground map's tiles: an empty world, so no test reaches the network.
+  await page.route("https://tiles.openfreemap.org/**", (route) =>
+    route.request().url().endsWith("/planet")
+      ? route.fulfill({ json: { tilejson: "3.0.0", tiles: ["https://tiles.openfreemap.org/t/{z}/{x}/{y}.pbf"], minzoom: 0, maxzoom: 14 } })
+      : route.fulfill({ status: 204 }));
+
   await page.route("**/api/v1/**", async (route: Route) => {
     const url = new URL(route.request().url());
     const path = url.pathname.replace("/api/v1", "");

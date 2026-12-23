@@ -53,6 +53,8 @@ export default {
         avatar: "var(--avatar)",
         listbg: "var(--listbg)",
         listitem: "var(--listitem)",
+        pin: "var(--pin)",
+        "pin-off": "var(--pin-off)",
       },
       boxShadow: {
         accent: "0 6px 16px var(--accent-glow)",

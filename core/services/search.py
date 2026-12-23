@@ -1,4 +1,5 @@
 import logging
+import math
 import time
 from functools import lru_cache
 from typing import Optional
@@ -95,12 +96,34 @@ def resolve_recreation_areas(ids: list) -> list:
     return results
 
 
-def _normalize_campground(facility) -> dict:
+def _coordinates(facility: dict) -> tuple[Optional[float], Optional[float]]:
+    """A RIDB facility's (latitude, longitude), or (None, None) if it has none.
+
+    RIDB sends 0 for "unknown", so a zero in either one means no location.
+    """
+    try:
+        latitude = float(facility.get("FacilityLatitude") or 0)
+        longitude = float(facility.get("FacilityLongitude") or 0)
+    except (TypeError, ValueError):
+        return None, None
+    if not (math.isfinite(latitude) and math.isfinite(longitude)):
+        return None, None
+    if latitude == 0 or longitude == 0 or abs(latitude) > 90 or abs(longitude) > 180:
+        return None, None
+    return latitude, longitude
+
+
+def _normalize_campground(facility, raw: Optional[dict] = None) -> dict:
+    # camply's CampgroundFacility has a coordinates field but never fills it,
+    # so the location comes from the raw RIDB record when the caller has it.
+    latitude, longitude = _coordinates(raw or {})
     return {
         "id": facility.facility_id,
         "name": facility.facility_name,
         "recreation_area": facility.recreation_area,
         "recreation_area_id": facility.recreation_area_id,
+        "latitude": latitude,
+        "longitude": longitude,
     }
 
 
@@ -146,12 +169,20 @@ def resolve_campgrounds(ids: list) -> list:
     provider = _get_provider()
     results = []
     for campground_id in ids:
+        # The same request and filter as camply's find_campgrounds(campground_id=...),
+        # which drops the raw record and its coordinates.
         try:
-            facilities = provider.find_campgrounds(campground_id=[campground_id])
+            raw = provider.get_ridb_data(
+                path=f"{RIDBConfig.FACILITIES_API_PATH}/{campground_id}",
+                params={"full": True},
+            )
+            if not RecreationDotGov._filter_facilities_responses(responses=[raw]):
+                continue
+            _, campground = RecreationDotGov.process_facilities_responses(facility=raw)
         except Exception:
             continue
-        if facilities:
-            results.append(_normalize_campground(facilities[0]))
+        if campground is not None:
+            results.append(_normalize_campground(campground, raw))
     return results
 
 
@@ -199,7 +230,11 @@ def _coverage_for_area(rec_area_id: int, _epoch=None) -> dict:
         _, campground = RecreationDotGov.process_facilities_responses(facility=facility)
         if campground is None:
             continue
-        covered.append({"id": int(campground.facility_id), "name": campground.facility_name})
+        latitude, longitude = _coordinates(facility)
+        covered.append({
+            "id": int(campground.facility_id), "name": campground.facility_name,
+            "latitude": latitude, "longitude": longitude,
+        })
         covered_ids.add(str(facility["FacilityID"]))
 
     not_monitored = []
@@ -214,10 +249,13 @@ def _coverage_for_area(rec_area_id: int, _epoch=None) -> dict:
             facility_id = int(facility["FacilityID"])
         except (KeyError, TypeError, ValueError):
             continue
+        latitude, longitude = _coordinates(facility)
         not_monitored.append({
             "id": facility_id,
             "name": str(facility.get("FacilityName") or f"ID {facility_id}").title(),
             "reason": "not_reservable" if not facility.get("Reservable") else "disabled",
+            "latitude": latitude,
+            "longitude": longitude,
         })
 
     return {"rec_area_id": rec_area_id, "covered": _by_name(covered), "not_monitored": _by_name(not_monitored)}

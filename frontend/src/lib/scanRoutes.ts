@@ -30,3 +30,8 @@ export function parseScanId(segment: string | undefined): number | null {
 export function parseScanTab(segment: string | undefined): ScanTab {
   return (SCAN_TABS as readonly string[]).includes(segment ?? "") ? (segment as ScanTab) : "overview";
 }
+
+/** The Results tab showing one campground, as the map's "See open sites" opens it. */
+export function campgroundResultsPath(scanId: number, campgroundId: number): string {
+  return `${scanPath(scanId, "results")}?campground=${campgroundId}`;
+}

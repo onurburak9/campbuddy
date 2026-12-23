@@ -7,6 +7,7 @@ import { search } from "../../api/search";
 import { useResolvedItems, useResolvedNames } from "../../hooks/useResolvedNames";
 import { effectiveCoverage, pluralize, type AreaStatus } from "../../lib/coverage";
 import { useAreaCoverage } from "./CoverageSummary";
+import { useScanSelection } from "../../hooks/useScanSelection";
 import type { Scan } from "../../types";
 
 const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -93,17 +94,7 @@ export function ConfigCard({ scan }: { scan: Scan }) {
   const campsiteNames = new Map((campsiteItems ?? []).map((c) => [c.id, c.name]));
 
   const areaCoverage = useAreaCoverage(scan.rec_area_ids ?? []);
-  const coverage = effectiveCoverage(
-    {
-      recAreaIds: scan.rec_area_ids ?? [],
-      campgroundIds: scan.campground_ids ?? [],
-      campsites: (scan.campsite_ids ?? []).map((id) => ({
-        id,
-        campgroundId: campsiteItems?.find((c) => c.id === id)?.campground_id ?? null,
-      })),
-    },
-    areaCoverage.byArea,
-  );
+  const coverage = effectiveCoverage(useScanSelection(scan), areaCoverage.byArea);
   const skippedCampgrounds = new Set(coverage.skippedCampgroundIds);
   const partlySkipped =
     skippedCampgrounds.size > 0 || [...coverage.areas.values()].some((a) => a.kind === "skipped");
