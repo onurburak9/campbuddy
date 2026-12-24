@@ -1,3 +1,4 @@
+import pytest
 from db.models import User
 from db.session import get_db
 import api.database as api_db
@@ -31,7 +32,7 @@ def test_get_profile_requires_auth(client):
 
 def test_patch_profile_updates_email(auth_client):
     client, _ = auth_client
-    resp = client.patch("/api/v1/users/me", json={"email": "updated@example.com"})
+    resp = client.patch("/api/v1/users/me", json={"email": "updated@example.com", "current_password": "password123"})
     assert resp.status_code == 200
     assert resp.json()["email"] == "updated@example.com"
 
@@ -54,7 +55,7 @@ def test_patch_profile_encrypts_recreationgov_password(auth_client):
 
 
 def test_patch_profile_requires_auth(client):
-    resp = client.patch("/api/v1/users/me", json={"email": "x@e.com"})
+    resp = client.patch("/api/v1/users/me", json={"email": "x@e.com", "current_password": "password123"})
     assert resp.status_code == 401
 
 
@@ -71,7 +72,7 @@ def test_patch_profile_does_not_expose_password_in_response(auth_client):
 def test_patch_profile_ignores_scan_limit(auth_client):
     """scan_limit is admin-only, must not be writable via API."""
     client, info = auth_client
-    resp = client.patch("/api/v1/users/me", json={"scan_limit": 999, "email": "new@e.com"})
+    resp = client.patch("/api/v1/users/me", json={"scan_limit": 999, "email": "new@e.com", "current_password": "password123"})
     assert resp.status_code == 200
     with get_db(api_db.get_factory()) as db:
         user = db.query(User).filter(User.id == info["id"]).first()
@@ -90,7 +91,7 @@ def test_patch_profile_returns_404_when_service_raises_notfound(auth_client, mon
         "update_profile",
         lambda *a, **kw: (_ for _ in ()).throw(NotFound("forced for test")),
     )
-    resp = client.patch("/api/v1/users/me", json={"email": "x@e.com"})
+    resp = client.patch("/api/v1/users/me", json={"email": "x@e.com", "current_password": "password123"})
     assert resp.status_code == 404
     assert resp.json()["detail"] == "User not found"
 
@@ -101,6 +102,37 @@ def test_patch_profile_duplicate_email_returns_409(auth_client):
     with get_db(api_db.get_factory()) as db:
         other = User(email="taken@e.com", hashed_password=hash_password("pw"), scan_limit=5)
         db.add(other)
-    resp = client.patch("/api/v1/users/me", json={"email": "taken@e.com"})
+    resp = client.patch("/api/v1/users/me", json={"email": "taken@e.com", "current_password": "password123"})
     assert resp.status_code == 409
     assert "already in use" in resp.json()["detail"]
+
+
+# --- #155 ---
+
+def test_changing_the_email_needs_the_current_password(auth_client):
+    client, _ = auth_client
+    missing = client.patch("/api/v1/users/me", json={"email": "new@example.com"})
+    wrong = client.patch("/api/v1/users/me", json={"email": "new@example.com", "current_password": "nope"})
+    assert missing.status_code == wrong.status_code == 403
+    assert "current password" in missing.json()["detail"].lower()
+    assert client.get("/api/v1/users/me").json()["email"] == "user@example.com"
+
+
+def test_resending_the_same_email_needs_no_password(auth_client):
+    client, _ = auth_client
+    resp = client.patch("/api/v1/users/me", json={"email": "User@example.com", "telegram_chat_id": "42"})
+    assert resp.status_code == 200
+
+
+@pytest.mark.parametrize("email", ["", None, "not-an-email", "   "])
+def test_an_empty_or_malformed_email_is_refused(auth_client, email):
+    client, _ = auth_client
+    resp = client.patch("/api/v1/users/me", json={"email": email, "current_password": "password123"})
+    assert resp.status_code == 422
+    assert client.get("/api/v1/users/me").json()["email"] == "user@example.com"
+
+
+def test_a_new_email_is_stored_trimmed_and_lowercased(auth_client):
+    client, _ = auth_client
+    resp = client.patch("/api/v1/users/me", json={"email": " New@Example.com ", "current_password": "password123"})
+    assert resp.json()["email"] == "new@example.com"

@@ -23,6 +23,14 @@ describe("fetchApi", () => {
     });
   });
 
+  it("says to wait when the sign-in limit is hit (nginx answers 429 in HTML)", async () => {
+    server.use(http.post("/api/v1/auth/login", () => new HttpResponse("<html>429 Too Many Requests</html>", { status: 429 })));
+    await expect(fetchApi("/auth/login", { method: "POST" })).rejects.toMatchObject({
+      status: 429,
+      message: "Too many tries. Wait a minute, then try again.",
+    });
+  });
+
   it("returns undefined for 204 No Content", async () => {
     server.use(http.delete("/api/v1/scans/1", () => new HttpResponse(null, { status: 204 })));
     const out = await fetchApi("/scans/1", { method: "DELETE" });

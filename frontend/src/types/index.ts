@@ -141,6 +141,8 @@ export interface ProfileUpdatePayload {
   telegram_chat_id?: string;
   recreationgov_email?: string;
   recreationgov_password?: string;
+  /** Required by the API when email changes. */
+  current_password?: string;
 }
 
 export interface AdminUser {

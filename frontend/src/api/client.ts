@@ -30,6 +30,9 @@ export async function fetchApi<T = unknown>(
     throw new ApiError(401, "Unauthorized");
   }
 
+  // nginx limits the sign-in endpoints and answers in HTML (#155).
+  if (res.status === 429) throw new ApiError(429, "Too many tries. Wait a minute, then try again.");
+
   if (!res.ok) {
     let detail = res.statusText;
     try {

@@ -5,6 +5,7 @@ import { Button } from "../ui/Button";
 import { Badge } from "../ui/Badge";
 import { Toggle } from "../ui/Toggle";
 import { Spinner } from "../ui/Spinner";
+import { ApiError } from "../../api/client";
 import type { Profile, ProfileUpdatePayload } from "../../types";
 
 const PANEL = "rounded-[18px] border border-line bg-surface px-[22px] py-5";
@@ -34,17 +35,23 @@ export function ProfileForm({ isAdmin = false, between }: {
 function ProfileFields({ profile, isAdmin, between }: { profile: Profile; isAdmin: boolean; between?: ReactNode }) {
   const update = useUpdateProfile();
   const telegramHelpId = useId();
+  const currentPasswordHelpId = useId();
   const [email, setEmail] = useState(profile.email);
   const [telegram, setTelegram] = useState(profile.telegram_chat_id ?? "");
   const [recEmail, setRecEmail] = useState(profile.recreationgov_email ?? "");
   const [recPassword, setRecPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const emailChanged = email.trim().toLowerCase() !== profile.email.toLowerCase();
   const [showPassword, setShowPassword] = useState(false);
   const [saved, setSaved] = useState(false);
 
   async function onSave() {
     setSaved(false);
     const payload: ProfileUpdatePayload = {};
-    if (email && email !== profile.email) payload.email = email;
+    if (email && emailChanged) {
+      payload.email = email;
+      payload.current_password = currentPassword;
+    }
     if (telegram !== (profile.telegram_chat_id ?? "")) payload.telegram_chat_id = telegram;
     if (recEmail !== (profile.recreationgov_email ?? "")) payload.recreationgov_email = recEmail;
     if (recPassword) payload.recreationgov_password = recPassword;
@@ -52,6 +59,7 @@ function ProfileFields({ profile, isAdmin, between }: { profile: Profile; isAdmi
       await update.mutateAsync(payload);
       setSaved(true);
       setRecPassword("");
+      setCurrentPassword("");
     } catch {
       // error surfaced via update.isError in the UI
     }
@@ -63,6 +71,16 @@ function ProfileFields({ profile, isAdmin, between }: { profile: Profile; isAdmi
         <h2 className={PANEL_TITLE}>Alerts</h2>
         <div className="mt-3.5 space-y-3.5">
           <Input label="Email" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          {emailChanged && (
+            <div>
+              <Input label="Current password" type="password" autoComplete="current-password"
+                aria-describedby={currentPasswordHelpId}
+                value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+              <p id={currentPasswordHelpId} className="mt-1.5 text-[12.5px] leading-snug text-soft">
+                Needed to change the email you sign in with.
+              </p>
+            </div>
+          )}
           <div>
             <Input
               label="Telegram chat ID"
@@ -107,7 +125,11 @@ function ProfileFields({ profile, isAdmin, between }: { profile: Profile; isAdmi
           {update.isPending ? "Saving…" : "Save"}
         </Button>
         {saved && <span className="text-sm text-good">Saved</span>}
-        {update.isError && <span className="text-sm text-warn">Save failed</span>}
+        {update.isError && (
+          <span role="alert" className="text-sm text-warn">
+            {update.error instanceof ApiError && update.error.status < 500 ? update.error.message : "Save failed"}
+          </span>
+        )}
       </div>
     </div>
   );

@@ -1,7 +1,7 @@
 from fastapi import Cookie, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from typing import Optional
-from api.auth import decode_token, COOKIE_NAME
+from api.auth import decode_session, issued_before, COOKIE_NAME
 from api.database import get_factory
 from config.settings import get_settings
 from core.services.exceptions import Forbidden
@@ -28,15 +28,16 @@ def get_current_user(
             headers={"WWW-Authenticate": "Cookie"},
         )
     settings = get_settings()
-    user_id = decode_token(session_cookie, settings.api_secret_key)
-    if user_id is None:
+    session = decode_session(session_cookie, settings.api_secret_key)
+    if session is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session",
             headers={"WWW-Authenticate": "Cookie"},
         )
+    user_id, issued_at = session
     user = db.query(User).filter(User.id == user_id, User.deleted_at.is_(None)).first()
-    if not user:
+    if not user or issued_before(issued_at, user.password_changed_at):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session",

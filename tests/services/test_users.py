@@ -152,6 +152,8 @@ def test_create_password_reset_token_persists_hashed_token_with_expiry(db):
 def test_create_password_reset_token_invalidates_prior_unused_token(db):
     make_user(db, "reset@e.com")
     first_token = create_password_reset_token(db, "reset@e.com")
+    # Past the cooldown, a new request replaces the old link.
+    db.query(PasswordResetToken).update({"created_at": datetime.now(timezone.utc) - timedelta(minutes=6)})
     create_password_reset_token(db, "reset@e.com")
     first_row = db.query(PasswordResetToken).filter(
         PasswordResetToken.token_hash == hashlib.sha256(first_token.encode()).hexdigest()
