@@ -377,3 +377,23 @@ def test_no_fit_reasons_add_nothing():
     email = availability_email([_p()], SCAN, BASE)
     for body in (email.html, email.text, availability_telegram([_p()], SCAN, BASE)):
         assert "Has: " not in body and "No: " not in body
+
+
+def test_scan_paused_email_says_why_and_how_to_fix_it():
+    from core.alerts import scan_paused_email
+    parts = scan_paused_email(SCAN, "None of these campgrounds can be booked.", BASE)
+    assert parts.subject.endswith("paused: it needs a change")
+    assert "None of these campgrounds can be booked." in parts.text
+    assert "Resume" in parts.text
+    assert f"/scans/{SCAN.id}/settings" in parts.text
+
+
+def test_setup_problems_are_explained_and_outages_are_not():
+    from core.alerts import setup_problem
+    assert "can be booked" in setup_problem("No campgrounds found to search")
+    assert "days of the week" in setup_problem("No search days configured. Exiting")
+    assert "booking site" in setup_problem("Unsupported provider: ReserveCalifornia")
+    assert "no area" in setup_problem("Scan 3 has no targeting: at least one of rec_area_ids ...")
+    assert setup_problem("RetryError[<Future raised ReadTimeout>]") is None
+    assert setup_problem("Something went wrong in fetching data from the RecreationDotGov API.") is None
+    assert setup_problem(None) is None

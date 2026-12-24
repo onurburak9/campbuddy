@@ -9,15 +9,20 @@ import requests
 # NotificationPayload is re-exported: runner and cli import it from here.
 from core.alerts import (
     AlertScan, NotificationPayload, availability_email, availability_telegram, digest_email,
-    digest_telegram, scan_stopped_email,
+    digest_telegram, scan_paused_email, scan_stopped_email,
 )
 from core.email_layout import build_message
 from core.pii import mask_email
 
 logger = logging.getLogger(__name__)
 
+# Seconds before a silent mail server gives up; without it, one stuck
+# connection freezes the scan that sent it (#152).
+SMTP_TIMEOUT_S = 30
+
+
 def _smtp_send(msg, to: str, settings) -> None:
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=SMTP_TIMEOUT_S) as server:
         server.starttls()
         server.login(settings.smtp_user, settings.smtp_password)
         server.sendmail(settings.smtp_from, to, msg.as_string())
@@ -34,10 +39,7 @@ def send_password_reset_email(to: str, reset_url: str, settings) -> None:
     msg["To"] = to
     msg["Subject"] = "Reset your CampBuddy password"
 
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
-        server.starttls()
-        server.login(settings.smtp_user, settings.smtp_password)
-        server.sendmail(settings.smtp_from, to, msg.as_string())
+    _smtp_send(msg, to, settings)
     logger.info("Password reset email sent to %s", mask_email(to))
 
 
@@ -54,10 +56,7 @@ def send_feedback_email(to: str, page_path: str, user_email: str, message: str, 
     msg["To"] = to
     msg["Subject"] = f"CampBuddy feedback from {user_email}"
 
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port) as server:
-        server.starttls()
-        server.login(settings.smtp_user, settings.smtp_password)
-        server.sendmail(settings.smtp_from, to, msg.as_string())
+    _smtp_send(msg, to, settings)
     logger.info("Feedback email sent to %s", mask_email(to))
 
 
@@ -73,6 +72,19 @@ def notify_scan_stopped(scan, settings) -> None:
             send_scan_stopped_email(scan.user.email, AlertScan.from_scan(scan), settings)
         except Exception as e:
             logger.error("Scan-stopped email failed: %s", e)
+
+
+def notify_scan_paused(scan, reason: str, settings) -> None:
+    # Sent even when the scan's availability emails are off: the owner has to
+    # act, and this is the only place they would learn why it stopped.
+    if not scan.user.email:
+        return
+    try:
+        parts = scan_paused_email(AlertScan.from_scan(scan), reason, settings.app_base_url)
+        _smtp_send(build_message(parts, settings.smtp_from, scan.user.email), scan.user.email, settings)
+        logger.info("Scan-paused email sent to %s", mask_email(scan.user.email))
+    except Exception as e:
+        logger.error("Scan-paused email failed: %s", e)
 
 
 def send_email_digest(to: str, payloads: list[NotificationPayload], settings, scan: AlertScan) -> None:

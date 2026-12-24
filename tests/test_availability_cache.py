@@ -367,3 +367,28 @@ def test_a_write_during_pruning_waits_instead_of_breaking_the_iteration():
     t.join(5)
     assert errors == []
     assert cache.get_or_fetch(("availability", 3, "2027-01"), 60, lambda: "x")[0] == "c"
+
+
+def test_recreation_gov_errors_end_the_fetch_within_the_retry_budget(mocker, fresh_cache):
+    """camply alone retries a failing availability fetch for up to 100 minutes (#152)."""
+    import time
+    finder = RecreationDotGov()
+    bad = SimpleNamespace(ok=False, text="Service Unavailable")
+    request = mocker.patch.object(RecreationDotGov, "make_recdotgov_availability_request", return_value=bad)
+    mocker.patch.object(availability_cache, "AVAILABILITY_RETRY_S", 0.2)
+    mocker.patch.object(availability_cache, "_retry_sleep", lambda _s: None)
+    assert availability_cache.attach(SimpleNamespace(campsite_finder=finder), scan_id=1, polling_interval=300)
+    started = time.monotonic()
+    with pytest.raises(RuntimeError, match="RecreationDotGov"):
+        finder.get_recdotgov_data(campground_id=CAMPGROUND, month=date(2027, 1, 1))
+    assert time.monotonic() - started < 2
+    assert request.call_count >= 2
+
+
+def test_a_recovered_fetch_returns_the_data(mocker, fresh_cache):
+    finder = RecreationDotGov()
+    responses = iter([SimpleNamespace(ok=False, text="busy"), SimpleNamespace(ok=True, content=b'{"campsites": {}}')])
+    mocker.patch.object(RecreationDotGov, "make_recdotgov_availability_request", side_effect=lambda *a, **k: next(responses))
+    mocker.patch.object(availability_cache, "_retry_sleep", lambda _s: None)
+    availability_cache.attach(SimpleNamespace(campsite_finder=finder), scan_id=1, polling_interval=300)
+    assert finder.get_recdotgov_data(campground_id=CAMPGROUND, month=date(2027, 1, 1)) == {"campsites": {}}

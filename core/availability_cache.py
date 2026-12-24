@@ -25,6 +25,10 @@ Rules:
   backoff must not hold up the others.
 - Failures are never cached; the next scan fetches again.
 - Each scan gets its own copy, so in-place processing can't leak between scans.
+- A failing availability fetch gives up after AVAILABILITY_RETRY_S (#152).
+  camply's own retry backs off for up to 100 minutes (sleeps up to 30), and
+  with max_instances=1 every later run of that scan is skipped meanwhile.
+  Giving up ends the run as an error; the next interval tries again.
 
 Filtering (campsites, nights, days, equipment, day use) still happens per scan.
 See docs/adr/009-share-recreation-gov-fetches.md.
@@ -36,6 +40,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Hashable
 
+import tenacity
 from camply.providers.recreation_dot_gov.recdotgov_provider import RecreationDotGovBase
 
 from core.events import logfmt
@@ -47,6 +52,35 @@ EVENT = "availability_fetch"
 FRESHNESS_CAP_S = 60.0
 # How long a scan waits for another scan's fetch of the same key.
 WAIT_CAP_S = 30.0
+# How long one availability fetch keeps retrying Recreation.gov errors. Each
+# request also has camply's own 30 s timeout, so a fetch ends within about
+# AVAILABILITY_RETRY_S + 30 s.
+AVAILABILITY_RETRY_S = 45.0
+
+
+def _retry_sleep(seconds: float) -> None:
+    time.sleep(seconds)
+
+
+def _bounded_availability_request(finder: Any) -> Callable[..., Any]:
+    """camply's availability request with a retry that gives up in AVAILABILITY_RETRY_S.
+
+    Raises tenacity.RetryError when it gives up, which camply's
+    get_recdotgov_data turns into its usual RuntimeError.
+    """
+    def request(campground_id, month):
+        @tenacity.retry(
+            wait=tenacity.wait_random_exponential(multiplier=2, max=15),
+            stop=tenacity.stop_after_delay(AVAILABILITY_RETRY_S),
+            sleep=_retry_sleep,
+        )
+        def attempt():
+            response = finder.make_recdotgov_availability_request(campground_id, month)
+            if response.ok:
+                return response
+            raise ConnectionError(f"Bad Data Returned from the RecreationDotGov API: {response.text[:200]}")
+        return attempt()
+    return request
 
 
 @dataclass
@@ -163,6 +197,8 @@ def attach(search: Any, *, scan_id: Any, polling_interval: Any, cache: FetchCach
         )
 
     # Instance attributes shadow the methods for this search only.
+    if callable(getattr(finder, "make_recdotgov_availability_request", None)):
+        finder._make_recdotgov_availability_request = _bounded_availability_request(finder)
     finder.get_recdotgov_data = get_recdotgov_data
     finder.paginate_recdotgov_campsites = paginate_recdotgov_campsites
     return True

@@ -153,3 +153,30 @@ def test_sync_leaves_job_untouched_when_interval_unchanged(factory):
     sync_jobs(scheduler, factory, MagicMock())
     scheduler.remove_job.assert_not_called()
     scheduler.add_job.assert_not_called()
+
+
+def test_a_job_that_waited_for_a_free_worker_still_runs():
+    # Default APScheduler drops a job that starts more than 1s late (#152).
+    import threading, time
+    from datetime import datetime, timezone
+    from core.scheduler import build_scheduler
+    scheduler = build_scheduler(workers=1)
+    ran = threading.Event()
+    now = datetime.now(timezone.utc)
+    scheduler.add_job(time.sleep, IntervalTrigger(hours=1), args=[1.6], next_run_time=now, id="slow")
+    scheduler.add_job(ran.set, IntervalTrigger(hours=1), next_run_time=now, id="queued")
+    scheduler.start()
+    try:
+        assert ran.wait(5), "the queued job was dropped"
+    finally:
+        scheduler.shutdown(wait=False)
+
+
+def test_skipped_and_missed_runs_are_logged(caplog):
+    from apscheduler.events import EVENT_JOB_MAX_INSTANCES, EVENT_JOB_MISSED, JobEvent
+    from core.scheduler import _log_skipped_run
+    with caplog.at_level("WARNING", logger="core.scheduler"):
+        _log_skipped_run(JobEvent(EVENT_JOB_MAX_INSTANCES, "scan_7", "default"))
+        _log_skipped_run(JobEvent(EVENT_JOB_MISSED, "scan_8", "default"))
+    assert "scan_7" in caplog.text and "still running" in caplog.text
+    assert "scan_8" in caplog.text and "missed" in caplog.text

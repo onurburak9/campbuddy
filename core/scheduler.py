@@ -1,5 +1,7 @@
 import logging
 from datetime import datetime, timezone
+from apscheduler.events import EVENT_JOB_MAX_INSTANCES, EVENT_JOB_MISSED
+from apscheduler.executors.pool import ThreadPoolExecutor
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.interval import IntervalTrigger
 from core.runner import run_scan
@@ -11,8 +13,29 @@ def _now():
     return datetime.now(timezone.utc)
 
 
-def build_scheduler() -> BackgroundScheduler:
-    return BackgroundScheduler(timezone="UTC")
+# Scans run on this many threads at once; more due at the same moment wait their turn.
+WORKERS = 10
+
+
+def _log_skipped_run(event) -> None:
+    if event.code == EVENT_JOB_MAX_INSTANCES:
+        logger.warning("Skipped a run of %s: the previous run is still running", event.job_id)
+    else:
+        logger.warning("Run of %s missed", event.job_id)
+
+
+def build_scheduler(workers: int = WORKERS) -> BackgroundScheduler:
+    # APScheduler drops a job that starts more than misfire_grace_time (default
+    # 1s) late. When more scans are due than there are workers, the ones that
+    # queue would lose a whole interval (#152). None: a late run still runs;
+    # coalesce keeps a backlog from running more than once.
+    scheduler = BackgroundScheduler(
+        timezone="UTC",
+        executors={"default": ThreadPoolExecutor(workers)},
+        job_defaults={"misfire_grace_time": None, "coalesce": True},
+    )
+    scheduler.add_listener(_log_skipped_run, EVENT_JOB_MAX_INSTANCES | EVENT_JOB_MISSED)
+    return scheduler
 
 
 def _add_scan_job(scheduler, scan, session_factory, settings, immediate: bool) -> None:
