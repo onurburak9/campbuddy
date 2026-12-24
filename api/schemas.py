@@ -20,6 +20,21 @@ def _check_site_preferences(v):
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
+
+def normalize_email(v: str) -> str:
+    """Emails are matched trimmed and lowercased: "Bob@Gmail.com " is bob@gmail.com (#155).
+
+    Only spaces are trimmed; a newline still fails the format check.
+    """
+    return v.strip(" ").lower() if isinstance(v, str) else v
+
+
+def _valid_email(v):
+    v = normalize_email(v)
+    if not isinstance(v, str) or not _EMAIL_RE.fullmatch(v):
+        raise ValueError("Invalid email format")
+    return v
+
 VALID_PROVIDERS = {
     "RecreationDotGov",
     "Yellowstone",
@@ -47,26 +62,20 @@ class LoginRequest(BaseModel):
     email: str = Field(..., min_length=1)
     password: str = Field(..., min_length=1)
 
+    _normalize = validator("email", allow_reuse=True)(normalize_email)
+
 
 class RegisterRequest(BaseModel):
     email: str = Field(..., min_length=3)
     password: str = Field(..., min_length=8)
 
-    @validator("email")
-    def valid_email_format(cls, v):
-        if not _EMAIL_RE.fullmatch(v):
-            raise ValueError("Invalid email format")
-        return v
+    _email = validator("email", allow_reuse=True)(_valid_email)
 
 
 class ForgotPasswordRequest(BaseModel):
     email: str = Field(..., min_length=3)
 
-    @validator("email")
-    def valid_email_format(cls, v):
-        if not _EMAIL_RE.fullmatch(v):
-            raise ValueError("Invalid email format")
-        return v
+    _email = validator("email", allow_reuse=True)(_valid_email)
 
 
 class ResetPasswordRequest(BaseModel):
@@ -288,6 +297,12 @@ class ProfileUpdate(BaseModel):
     telegram_chat_id: Optional[str] = None
     recreationgov_email: Optional[str] = None
     recreationgov_password: Optional[str] = None
+    # Required when email changes (#155).
+    current_password: Optional[str] = None
+
+    # pre=True: pydantic v1 skips plain validators for an explicit null, and an
+    # account with no email would get no alerts.
+    _email = validator("email", pre=True, allow_reuse=True)(_valid_email)
 
 
 class ProfileResponse(BaseModel):

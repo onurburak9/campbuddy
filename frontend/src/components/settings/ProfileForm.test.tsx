@@ -89,4 +89,35 @@ describe("ProfileForm, Recreation.gov login", () => {
     await userEvent.click(screen.getByRole("button", { name: /save/i }));
     await waitFor(() => expect(body).toEqual({ recreationgov_password: "hunter22" }));
   });
+
+  it("asks for the current password only when the email changes, and sends it", async () => {
+    server.use(http.get("/api/v1/users/me", () => HttpResponse.json(PROFILE)));
+    let body: any = null;
+    server.use(http.patch("/api/v1/users/me", async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ ...PROFILE, email: body.email });
+    }));
+    wrap(<ProfileForm />);
+    const email = await screen.findByLabelText(/^email$/i);
+    expect(screen.queryByLabelText(/current password/i)).toBeNull();
+    await userEvent.clear(email);
+    await userEvent.type(email, "new@b.c");
+    const current = screen.getByLabelText(/current password/i);
+    expect(current).toHaveAccessibleDescription("Needed to change the email you sign in with.");
+    await userEvent.type(current, "secret123");
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(body).toEqual({ email: "new@b.c", current_password: "secret123" }));
+  });
+
+  it("shows the server's reason when a save is refused", async () => {
+    server.use(http.get("/api/v1/users/me", () => HttpResponse.json(PROFILE)));
+    server.use(http.patch("/api/v1/users/me", () =>
+      HttpResponse.json({ detail: "Enter your current password to change your email." }, { status: 403 })));
+    wrap(<ProfileForm />);
+    const email = await screen.findByLabelText(/^email$/i);
+    await userEvent.clear(email);
+    await userEvent.type(email, "new@b.c");
+    await userEvent.click(screen.getByRole("button", { name: /save/i }));
+    expect(await screen.findByText("Enter your current password to change your email.")).toBeInTheDocument();
+  });
 });

@@ -8,8 +8,17 @@ from core.services.exceptions import NotFound, InvalidState
 from core.crypto import encrypt_password
 
 
+# One reset email per account per this long, so a script asking in a loop
+# can't use up the shared Gmail account's daily quota (#155).
+RESET_COOLDOWN = timedelta(minutes=5)
+
+
+def _normal(email: str) -> str:
+    return email.strip(" ").lower()
+
+
 def get_user_by_email(db, email: str) -> User:
-    user = db.query(User).filter(User.email == email, User.deleted_at.is_(None)).first()
+    user = db.query(User).filter(User.email == _normal(email), User.deleted_at.is_(None)).first()
     if not user:
         raise NotFound("User not found")
     return user
@@ -44,6 +53,7 @@ def scans_used(db, user_id: int) -> int:
 
 
 def register_user(db, email: str, hashed_password: str) -> User:
+    email = _normal(email)
     existing = db.query(User).filter(User.email == email, User.deleted_at.is_(None)).first()
     if existing:
         raise InvalidState("Email already in use")
@@ -54,8 +64,14 @@ def register_user(db, email: str, hashed_password: str) -> User:
 
 
 def create_password_reset_token(db, email: str) -> Optional[str]:
-    user = db.query(User).filter(User.email == email, User.deleted_at.is_(None)).first()
+    user = db.query(User).filter(User.email == _normal(email), User.deleted_at.is_(None)).first()
     if not user:
+        return None
+    recent = db.query(PasswordResetToken).filter(
+        PasswordResetToken.user_id == user.id,
+        PasswordResetToken.created_at > datetime.now(timezone.utc) - RESET_COOLDOWN,
+    ).first()
+    if recent:
         return None
     db.query(PasswordResetToken).filter(
         PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None)
@@ -85,6 +101,8 @@ def reset_password_with_token(db, raw_token: str, hashed_password: str) -> User:
         raise NotFound("Invalid or expired reset link")
     token.used_at = datetime.now(timezone.utc)
     user.hashed_password = hashed_password
+    # Sessions issued before this stop working (#155).
+    user.password_changed_at = token.used_at
     db.flush()
     return user
 

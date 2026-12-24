@@ -109,6 +109,7 @@ def test_profile_update_flow(client):
         "telegram_chat_id": "123456",
         "recreationgov_email": "rec@e.com",
         "recreationgov_password": "myseekrit",
+        "current_password": "password123",
     })
     assert resp.status_code == 200
     body = resp.json()

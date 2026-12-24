@@ -35,9 +35,15 @@ def create_token(user_id: int, secret_key: str) -> str:
 
 
 def decode_token(token: str, secret_key: str) -> Optional[int]:
+    session = decode_session(token, secret_key)
+    return session[0] if session else None
+
+
+def decode_session(token: str, secret_key: str) -> Optional[tuple[int, int]]:
+    """(user id, issued-at in epoch seconds), or None for a bad or expired token."""
     try:
         payload = jwt.decode(token, secret_key, algorithms=[ALGORITHM])
-        return int(payload["sub"])
+        return int(payload["sub"]), int(payload.get("iat", 0))
     except jwt.ExpiredSignatureError:
         logger.debug("Token expired")
         return None
@@ -47,6 +53,15 @@ def decode_token(token: str, secret_key: str) -> Optional[int]:
     except (ValueError, KeyError) as e:
         logger.warning("Malformed JWT payload: %s", e)
         return None
+
+
+def issued_before(issued_at: int, changed_at: Optional[datetime]) -> bool:
+    """Whether a session was issued before the password changed.
+
+    Compared in whole seconds, as the token stores them: the reset's own new
+    session, issued in the same second, must keep working.
+    """
+    return changed_at is not None and issued_at < int(changed_at.timestamp())
 
 
 def issue_session_cookie(response: Response, user_id: int, settings: Settings) -> None:

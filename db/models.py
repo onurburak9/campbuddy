@@ -82,6 +82,8 @@ class User(Base):
     created_at: Mapped[datetime] = mapped_column(
         UTCDateTime, default=_utcnow
     )
+    # Set when the password changes; sessions issued before it are refused.
+    password_changed_at: Mapped[Optional[datetime]] = mapped_column(UTCDateTime, nullable=True)
     deleted_at: Mapped[Optional[datetime]] = mapped_column(
         UTCDateTime, nullable=True
     )

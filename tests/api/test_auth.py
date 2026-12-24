@@ -313,3 +313,61 @@ def test_failed_login_logs_do_not_carry_the_full_email(client, caplog):
     client.post("/api/v1/auth/login", json={"email": "nobody@example.com", "password": "wrong-password"})
     assert "nobody@example.com" not in caplog.text
     assert "n***@example.com" in caplog.text
+
+
+# --- #155 ---
+
+def test_a_second_reset_request_within_the_cooldown_sends_nothing(client, user_in_db, mocker):
+    # A script asking for resets in a loop must not use up the shared Gmail quota.
+    send = mocker.patch("api.routes.auth.send_password_reset_email")
+    for _ in range(3):
+        assert client.post("/api/v1/auth/forgot-password", json={"email": "user@example.com"}).status_code == 200
+    assert send.call_count == 1
+
+
+def test_a_reset_request_after_the_cooldown_sends_again(client, user_in_db, mocker):
+    send = mocker.patch("api.routes.auth.send_password_reset_email")
+    client.post("/api/v1/auth/forgot-password", json={"email": "user@example.com"})
+    with get_db(api_db.get_factory()) as db:
+        db.query(PasswordResetToken).update(
+            {"created_at": datetime.now(timezone.utc) - timedelta(minutes=6)})
+    client.post("/api/v1/auth/forgot-password", json={"email": "user@example.com"})
+    assert send.call_count == 2
+
+
+def test_login_ignores_case_and_spaces_in_the_email(client, user_in_db):
+    resp = client.post("/api/v1/auth/login", json={"email": "  User@Example.COM ", "password": "password123"})
+    assert resp.status_code == 200
+
+
+def test_register_stores_the_email_lowercased_and_sees_case_duplicates(client, user_in_db):
+    assert client.post("/api/v1/auth/register", json={"email": "USER@example.com", "password": "longpassword"}).status_code == 409
+    assert client.post("/api/v1/auth/register", json={"email": " New@Example.com", "password": "longpassword"}).status_code == 200
+    assert client.get("/api/v1/auth/me").json()["email"] == "new@example.com"
+
+
+def test_forgot_password_finds_the_account_whatever_the_case(client, user_in_db, mocker):
+    send = mocker.patch("api.routes.auth.send_password_reset_email")
+    client.post("/api/v1/auth/forgot-password", json={"email": "User@Example.com"})
+    assert send.call_args.args[0] == "user@example.com"
+
+
+def _token_issued(user_id, seconds_ago):
+    now = datetime.now(timezone.utc)
+    return jwt.encode(
+        {"sub": str(user_id), "iat": now - timedelta(seconds=seconds_ago), "exp": now + timedelta(hours=1)},
+        "test-secret-key-for-unit-tests-32ch", algorithm=ALGORITHM,
+    )
+
+
+def test_a_session_from_before_a_password_reset_stops_working(client, user_in_db):
+    old = _token_issued(user_in_db["id"], seconds_ago=60)
+    client.cookies.set(COOKIE_NAME, old)
+    assert client.get("/api/v1/auth/me").status_code == 200
+    with get_db(api_db.get_factory()) as db:
+        token = create_password_reset_token(db, "user@example.com")
+    resp = client.post("/api/v1/auth/reset-password", json={"token": token, "password": "newlongpassword"})
+    assert client.get("/api/v1/auth/me").status_code == 200  # the reset's own new session works
+    client.cookies.clear()
+    client.cookies.set(COOKIE_NAME, old)
+    assert client.get("/api/v1/auth/me").status_code == 401
