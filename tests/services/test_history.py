@@ -561,3 +561,46 @@ def test_daily_stats_raises_not_found_for_wrong_owner(db):
     db.flush()
     with pytest.raises(NotFound):
         history_svc.daily_stats(db, scan.id, u2.id)
+
+
+# --- #156: old empty runs are pruned ---
+
+def _run_at(db, scan_id, days_ago, outcome=ScanOutcome.no_results, sites=0):
+    at = datetime.now(timezone.utc) - timedelta(days=days_ago)
+    run = ScanRun(scan_id=scan_id, started_at=at, finished_at=at, outcome=outcome, sites_found=sites)
+    db.add(run)
+    db.flush()
+    return run
+
+
+def test_prune_deletes_old_runs_that_found_nothing_and_keeps_the_rest(db):
+    u = make_user(db)
+    scan = Scan(user_id=u.id, search_windows=WINDOWS)
+    db.add(scan)
+    db.flush()
+    old_empty = _run_at(db, scan.id, 120)
+    old_error = _run_at(db, scan.id, 95, outcome=ScanOutcome.error)
+    old_with_result = _run_at(db, scan.id, 120, outcome=ScanOutcome.success, sites=1)
+    _make_result(db, scan.id, old_with_result.id)
+    recent = _run_at(db, scan.id, 10)
+    assert history_svc.prune_old_runs(db, keep_days=90) == 2
+    left = {r.id for r in db.query(ScanRun).all()}
+    assert left == {old_with_result.id, recent.id}
+    assert old_empty.id not in left and old_error.id not in left
+
+
+def test_stats_reads_the_latest_finished_run_for_its_duration(db):
+    u = make_user(db)
+    scan = Scan(user_id=u.id, search_windows=WINDOWS)
+    db.add(scan)
+    db.flush()
+    older = _run_at(db, scan.id, 2)
+    older.finished_at = older.started_at + timedelta(seconds=40)
+    newer = _run_at(db, scan.id, 1)
+    newer.finished_at = newer.started_at + timedelta(seconds=12)
+    running = _run_at(db, scan.id, 0)
+    running.finished_at = None
+    db.flush()
+    result = stats(db, scan.id, u.id)
+    assert result["last_run_duration_seconds"] == 12
+    assert result["total_runs"] == 3
