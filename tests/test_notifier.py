@@ -554,3 +554,15 @@ def test_digest_email_is_multipart_with_html(mocker):
     notify_cart_results(_scan(), [_payload(cart_added=True)], make_settings())
     msg = _sent_message(instance)
     assert [part.get_content_type() for part in msg.get_payload()] == ["text/plain", "text/html"]
+
+
+def test_every_smtp_connection_has_a_timeout(mocker):
+    # A mail server that never answers must not freeze a scan (#152).
+    from core.alerts import AlertScan
+    from core.notifier import send_feedback_email, send_scan_stopped_email
+    mock_smtp = mocker.patch("core.notifier.smtplib.SMTP")
+    s = make_settings(app_base_url="https://app.example.com")
+    send_password_reset_email("to@example.com", "https://x/reset", s)
+    send_feedback_email("to@example.com", "/p", "u@example.com", "hi", s)
+    send_scan_stopped_email("to@example.com", AlertScan(1, "Yosemite", [], 1), s)
+    assert [c.kwargs.get("timeout") for c in mock_smtp.call_args_list] == [30, 30, 30]

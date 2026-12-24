@@ -923,3 +923,48 @@ def test_cart_cap_holds_the_best_fitting_sites(factory, scan_id, settings, mocke
     carted = batch.call_args.args[0]
     assert len(carted) == 1
     assert carted[0]["booking_url"].endswith("/pets")
+
+
+# --- #152: a scan stuck on a setup problem pauses and tells its owner ---
+
+def _runs(factory, scan_id):
+    with factory() as db:
+        return db.get(Scan, scan_id).status, db.query(ScanRun).filter(ScanRun.scan_id == scan_id).count()
+
+
+def test_the_same_setup_error_three_runs_in_a_row_pauses_the_scan_and_emails_once(factory, scan_id, settings, mocker):
+    from camply.exceptions import SearchError
+    mocker.patch("core.runner.check_availability", side_effect=SearchError("No campgrounds found to search"))
+    paused = mocker.patch("core.runner.notify_scan_paused")
+    run_scan(scan_id, factory, settings)
+    run_scan(scan_id, factory, settings)
+    assert _runs(factory, scan_id) == ("active", 2)
+    paused.assert_not_called()
+    run_scan(scan_id, factory, settings)
+    assert _runs(factory, scan_id)[0] == "paused"
+    paused.assert_called_once()
+    assert "can be booked" in paused.call_args.args[1]
+    run_scan(scan_id, factory, settings)  # paused: nothing runs, nothing is sent
+    assert _runs(factory, scan_id) == ("paused", 3)
+    paused.assert_called_once()
+
+
+def test_recreation_gov_outages_never_pause_a_scan(factory, scan_id, settings, mocker):
+    mocker.patch("core.runner.check_availability",
+                 side_effect=RuntimeError("Something went wrong in fetching data from the RecreationDotGov API."))
+    paused = mocker.patch("core.runner.notify_scan_paused")
+    for _ in range(4):
+        run_scan(scan_id, factory, settings)
+    assert _runs(factory, scan_id) == ("active", 4)
+    paused.assert_not_called()
+
+
+def test_a_good_run_between_setup_errors_starts_the_count_again(factory, scan_id, settings, mocker):
+    from camply.exceptions import SearchError
+    err = SearchError("No campgrounds found to search")
+    mocker.patch("core.runner.check_availability", side_effect=[err, err, [], err, err])
+    paused = mocker.patch("core.runner.notify_scan_paused")
+    for _ in range(5):
+        run_scan(scan_id, factory, settings)
+    assert _runs(factory, scan_id) == ("active", 5)
+    paused.assert_not_called()

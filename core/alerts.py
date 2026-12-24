@@ -403,3 +403,49 @@ def scan_stopped_email(scan: AlertScan, base_url: str) -> EmailParts:
         text="\n".join(text) + "\n",
         html=page(f"{reason} {next_step}", content, footer),
     )
+
+
+# Errors that come from how a scan is set up, not from Recreation.gov being
+# down: they repeat every run until the owner changes the scan (#152). Keyed
+# by a fragment of the error message, so past runs' stored messages match too.
+_SETUP_PROBLEMS = [
+    ("No campgrounds found to search",
+     "None of the campgrounds in this scan can be booked on Recreation.gov right now, so there is "
+     "nothing to check. They may be first come, first served, or closed for the season."),
+    ("No search days configured",
+     "None of the scan's dates fall on the days of the week it is limited to, so there is nothing to check."),
+    ("Unsupported provider",
+     "This scan uses a booking site CampBuddy can't check."),
+    ("has no targeting",
+     "This scan has no area, campground or campsite to watch."),
+]
+
+
+def setup_problem(error_message: Optional[str]) -> Optional[str]:
+    """The plain-language reason for a setup error, or None for anything else."""
+    for fragment, reason in _SETUP_PROBLEMS:
+        if error_message and fragment in error_message:
+            return reason
+    return None
+
+
+def scan_paused_email(scan: AlertScan, reason: str, base_url: str) -> EmailParts:
+    label = scan.name or "Your scan"
+    intro = f"We paused {label} because its last few checks all failed the same way:"
+    next_step = "Change it in the scan's settings, then press Resume."
+    edit_url = scan_url(base_url, scan.id, "settings")
+    content = (
+        heading(esc(f"{label} is paused"))
+        + para(esc(intro), margin="12px 0 0")
+        + para(esc(reason), margin="8px 0 0")
+        + para(esc(next_step), margin="8px 0 16px")
+        + button(edit_url, "Open scan settings →")
+    )
+    footer = para(esc(NOT_AFFILIATED), size=13, muted=True)
+    text = [f"{label} is paused", "", intro, reason, next_step, "", "Scan settings:", edit_url, "", "--", NOT_AFFILIATED]
+    return EmailParts(
+        subject=f"{label} paused: it needs a change",
+        preheader=f"{reason} {next_step}",
+        text="\n".join(text) + "\n",
+        html=page(f"{reason} {next_step}", content, footer),
+    )

@@ -5,6 +5,7 @@ from sqlalchemy.orm import joinedload
 
 from db.models import Scan, ScanRun, ScanResult, ScanStatus
 from db.session import get_db
+from core.alerts import setup_problem
 from core.availability import active_windows, check_availability
 from core.booking import attempt_cart_add_batch, sidecar_healthy
 from core.crypto import decrypt_password
@@ -23,11 +24,15 @@ from core.events import (
 from core.notifier import (
     notify_available,
     notify_cart_results,
+    notify_scan_paused,
     notify_scan_stopped,
     NotificationPayload,
 )
 
 logger = logging.getLogger(__name__)
+
+# The same setup error this many runs in a row pauses the scan (#152).
+SETUP_ERROR_RUNS = 3
 
 
 def _now():
@@ -36,6 +41,23 @@ def _now():
 
 def _as_date(value):
     return value.date() if hasattr(value, "date") else value
+
+
+def _same_error_streak(db, scan_id: int, message: str) -> int:
+    """How many of this scan's latest runs, newest first, failed with this message."""
+    latest = (
+        db.query(ScanRun.outcome, ScanRun.error_message)
+        .filter(ScanRun.scan_id == scan_id)
+        .order_by(ScanRun.started_at.desc(), ScanRun.id.desc())
+        .limit(SETUP_ERROR_RUNS)
+        .all()
+    )
+    streak = 0
+    for outcome, error in latest:
+        if outcome != "error" or error != message:
+            break
+        streak += 1
+    return streak
 
 
 def run_scan(scan_id: int, session_factory, settings) -> None:
@@ -80,6 +102,14 @@ def run_scan(scan_id: int, session_factory, settings) -> None:
             run.error_message = str(e)
             run.sites_found = 0
             run.finished_at = _now()
+            reason = setup_problem(run.error_message)
+            if reason and _same_error_streak(db, scan_id, run.error_message) >= SETUP_ERROR_RUNS:
+                db.query(Scan).filter(Scan.id == scan_id).update({"status": ScanStatus.paused})
+                logger.warning("Scan %d paused after %d runs failing with: %s", scan_id, SETUP_ERROR_RUNS, run.error_message)
+            else:
+                reason = None
+        if reason:
+            notify_scan_paused(scan, reason, settings)
         return
 
     current_keys = {(str(s.campsite_id), _as_date(s.booking_date)) for s in sites}
