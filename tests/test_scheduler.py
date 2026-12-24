@@ -153,3 +153,15 @@ def test_sync_leaves_job_untouched_when_interval_unchanged(factory):
     sync_jobs(scheduler, factory, MagicMock())
     scheduler.remove_job.assert_not_called()
     scheduler.add_job.assert_not_called()
+
+
+def test_the_scheduler_prunes_old_runs_once_a_day(mocker):
+    from core import scheduler as sched
+    fake = MagicMock()
+    fake.get_jobs.return_value = []
+    mocker.patch.object(sched, "build_scheduler", return_value=fake)
+    mocker.patch.object(sched, "sync_jobs")
+    sched.start_scheduler(MagicMock(), MagicMock())
+    ids = {c.kwargs.get("id"): c for c in fake.add_job.call_args_list}
+    assert "__prune_runs__" in ids
+    assert ids["__prune_runs__"].kwargs["trigger"].interval.total_seconds() == 86400

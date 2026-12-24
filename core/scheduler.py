@@ -68,6 +68,17 @@ def sync_jobs(scheduler: BackgroundScheduler, session_factory, settings) -> None
             logger.info("Rescheduled %s: interval changed to %ds", job_id, scan.polling_interval)
 
 
+def prune_runs(session_factory) -> None:
+    from core.services.history import prune_old_runs
+    from db.session import get_db
+    try:
+        with get_db(session_factory) as db:
+            deleted = prune_old_runs(db)
+        logger.info("Pruned %d old runs that found nothing", deleted)
+    except Exception:
+        logger.exception("Pruning old runs failed")
+
+
 def start_scheduler(session_factory, settings) -> BackgroundScheduler:
     scheduler = build_scheduler()
     sync_jobs(scheduler, session_factory, settings)
@@ -76,6 +87,12 @@ def start_scheduler(session_factory, settings) -> BackgroundScheduler:
         trigger=IntervalTrigger(seconds=30),
         id="__sync_jobs__",
         args=[scheduler, session_factory, settings],
+    )
+    scheduler.add_job(
+        prune_runs,
+        trigger=IntervalTrigger(days=1),
+        id="__prune_runs__",
+        args=[session_factory],
     )
     scheduler.start()
     logger.info("Scheduler started with %d job(s)", len(scheduler.get_jobs()))

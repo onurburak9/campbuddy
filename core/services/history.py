@@ -1,5 +1,6 @@
 from datetime import datetime, timezone, timedelta, time
 from typing import Optional
+from sqlalchemy import case, func
 from db.models import ScanRun, ScanResult, ScanOutcome, ScanStatus
 from core.services.scans import get_scan
 from core.services.exceptions import NotFound
@@ -88,28 +89,24 @@ def stats(db, scan_id: int, user_id: int) -> dict:
         .filter(ScanResult.scan_id == scan_id, ScanResult.cart_added.is_(True))
         .count()
     )
-    runs = db.query(ScanRun).filter(ScanRun.scan_id == scan_id).all()
-    total_runs = len(runs)
-    if total_runs == 0:
-        success_rate = 0
-    else:
-        successful = sum(
-            1 for r in runs
-            if r.outcome in (ScanOutcome.success, ScanOutcome.no_results)
-        )
-        success_rate = round(successful / total_runs * 100)
+    # Totals in SQL: loading every run took 2 s and 140 MB for a year of
+    # 5-minute checks (#156).
+    of_scan = ScanRun.scan_id == scan_id
+    total_runs, successful, hits = db.query(
+        func.count(ScanRun.id),
+        func.coalesce(func.sum(case((ScanRun.outcome.in_([ScanOutcome.success, ScanOutcome.no_results]), 1), else_=0)), 0),
+        func.coalesce(func.sum(case((ScanRun.sites_found > 0, 1), else_=0)), 0),
+    ).filter(of_scan).one()
+    success_rate = round(successful / total_runs * 100) if total_runs else 0
+    hit_rate = round(hits / total_runs * 100) if total_runs else 0
 
-    if total_runs == 0:
-        hit_rate = 0
-    else:
-        hits = sum(1 for r in runs if r.sites_found > 0)
-        hit_rate = round(hits / total_runs * 100)
-
-    latest_run = max(runs, key=lambda r: r.started_at, default=None)
+    newest_first = (ScanRun.started_at.desc(), ScanRun.id.desc())
+    latest_run = db.query(ScanRun).filter(of_scan).order_by(*newest_first).first()
     next_run_at = next_check_at(scan, latest_run.started_at if latest_run else None)
 
-    finished_runs = [r for r in runs if r.finished_at is not None]
-    last_finished_run = max(finished_runs, key=lambda r: r.started_at, default=None)
+    last_finished_run = (
+        db.query(ScanRun).filter(of_scan, ScanRun.finished_at.isnot(None)).order_by(*newest_first).first()
+    )
     last_run_duration_seconds = (
         (last_finished_run.finished_at - last_finished_run.started_at).total_seconds()
         if last_finished_run else None
@@ -162,3 +159,23 @@ def daily_stats(db, scan_id: int, user_id: int, days: int = 30) -> list:
             bucket["new_sites"] += 1
 
     return [{"date": day, **counts} for day, counts in buckets.items()]
+
+
+# Runs older than this that found nothing are deleted once a day (#156).
+# A year, not 90 days: in production 90 days would have deleted 30k of 34k
+# runs on the first pass, while the whole database is 6 MB. A year caps
+# growth without taking away history people may still look at.
+KEEP_RUNS_DAYS = 365
+
+
+def prune_old_runs(db, keep_days: int = KEEP_RUNS_DAYS) -> int:
+    """Delete runs older than keep_days that no result points at. Returns how many."""
+    cutoff = _now() - timedelta(days=keep_days)
+    has_results = db.query(ScanResult.id).filter(ScanResult.scan_run_id == ScanRun.id).exists()
+    deleted = (
+        db.query(ScanRun)
+        .filter(ScanRun.started_at < cutoff, ~has_results)
+        .delete(synchronize_session=False)
+    )
+    db.flush()
+    return deleted
